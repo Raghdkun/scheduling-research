@@ -1,0 +1,714 @@
+plan_id: sched-2026-001
+objective: |
+  Create comprehensive SRS documentation and scope documents for a scheduling system inspired by Sling (getsling.com).
+  Deliverables: SRS, Backend Scope (Laravel), Frontend Scope (Next.js), Mobile Scope (Flutter), Integration Architecture.
+  Architecture: Laravel microservice backend, Next.js frontend (within existing dashboard), Flutter mobile, Central Auth, NATS messaging for hiring system sync.
+created_at: "2026-03-23"
+created_by: "gem-planner"
+status: pending_approval
+research_confidence: high
+
+tldr: |
+  5-document plan across 3 waves: Wave 1 produces the SRS (foundation) covering 63+ features across 13 categories.
+  Wave 2 produces Backend Scope (Laravel microservice, API inventory, DB schema) and Integration Architecture (Central Auth, NATS, POS) in parallel.
+  Wave 3 produces Frontend Scope (Next.js dashboard pages, drag-drop scheduling) and Mobile Scope (Flutter, offline, geofencing) in parallel.
+  All tasks are documentation-only — no code. Each document is self-contained and references the SRS as the source of truth.
+
+open_questions:
+  - "Central Auth system specifics: OAuth2/OIDC? JWT token format? What scopes/claims are available? Session management strategy?"
+  - "NATS messaging: which subjects/topics are already defined by the hiring system? What employee data fields are synced?"
+  - "Existing Next.js dashboard: current routing structure, state management library, design system/component library in use?"
+  - "Existing Flutter app baseline: if any Flutter code exists, what architecture pattern (BLoC, Riverpod, Provider)?"
+  - "Multi-role employees: should the system support employees holding multiple positions with different wage rates?"
+  - "Tier/pricing model: will the scheduling system follow Sling's Free/Premium/Business tier model or use a different licensing approach?"
+  - "POS integration priority: which POS systems should be targeted first?"
+  - "Notification delivery preferences: which channels are in scope for MVP (push, SMS, email, in-app)?"
+
+pre_mortem:
+  overall_risk_level: medium
+  critical_failure_modes:
+    - scenario: "SRS scope explosion — 63+ features lead to an unmanageable document"
+      likelihood: medium
+      impact: high
+      mitigation: |
+        Structure SRS with clear feature categories matching research (13 categories).
+        Use requirement IDs (e.g., FR-SCHED-001) for traceability.
+        Mark features as MVP vs Phase 2 vs Phase 3 to manage scope.
+    - scenario: "Backend API inventory drifts from SRS functional requirements"
+      likelihood: medium
+      impact: high
+      mitigation: |
+        Contract between SRS and Backend Scope ensures every functional requirement maps to at least one API endpoint.
+        Backend task explicitly requires traceability matrix.
+    - scenario: "Integration architecture assumptions wrong due to unknown Central Auth and NATS specifics"
+      likelihood: medium
+      impact: medium
+      mitigation: |
+        Document assumptions explicitly. Design integration layer with adapter pattern so specifics can be swapped.
+        Flag open questions prominently in the document.
+    - scenario: "Frontend/Mobile scope documents specify patterns incompatible with existing dashboard"
+      likelihood: low
+      impact: high
+      mitigation: |
+        Frontend and Mobile scope documents must include an 'Assumptions' section listing what is expected of the existing codebase.
+        Open questions about existing dashboard structure are flagged for team input.
+  assumptions:
+    - "The scheduling system is a greenfield microservice — no existing scheduling code to migrate"
+    - "Central Auth system exists and provides JWT-based authentication with role claims"
+    - "NATS messaging infrastructure is operational; hiring system publishes employee lifecycle events"
+    - "Next.js dashboard exists with established routing, layout, and auth integration"
+    - "Flutter mobile app may not exist yet — scope document should work for greenfield or integration"
+    - "No code will be written — output is documentation only"
+    - "All 63+ Sling features are in scope for documentation, with MVP/phase annotations"
+
+implementation_specification:
+  code_structure: |
+    No code — documentation only. Documents will be structured as:
+    - docs/srs/scheduling-srs.md (main SRS document)
+    - docs/scope/backend-scope.md (Laravel backend scope)
+    - docs/scope/frontend-scope.md (Next.js frontend scope)
+    - docs/scope/mobile-scope.md (Flutter mobile scope)
+    - docs/scope/integration-architecture.md (integration architecture)
+  affected_areas:
+    - "docs/srs/ — new directory for the SRS document"
+    - "docs/scope/ — new directory for all scope documents"
+  component_details:
+    - component: "SRS Document"
+      responsibility: |
+        Single source of truth for all system requirements. Covers functional requirements (63+ features),
+        non-functional requirements, stakeholder definitions, system overview, data model overview, and business rules.
+      interfaces:
+        - "Requirement IDs (FR-XXX-NNN) referenced by all scope documents"
+        - "Data entity definitions referenced by backend scope"
+        - "User role definitions referenced by all scope documents"
+        - "Feature phase annotations (MVP/P2/P3) used by all scope documents for prioritization"
+    - component: "Backend Scope Document"
+      responsibility: |
+        Defines the Laravel microservice architecture, complete RESTful API endpoint inventory,
+        database schema, authentication/authorization integration, NATS messaging patterns, and service internals.
+      interfaces:
+        - "API endpoint inventory consumed by Frontend and Mobile scope documents"
+        - "Event schemas consumed by Integration Architecture document"
+        - "Database entity definitions validated against SRS data model"
+    - component: "Frontend Scope Document"
+      responsibility: |
+        Defines Next.js page structure, component architecture, state management, API integration layer,
+        real-time update patterns, and UI/UX specifications for the scheduling dashboard.
+      interfaces:
+        - "Consumes API endpoint inventory from Backend Scope"
+        - "Consumes requirement IDs from SRS"
+        - "Shares design system tokens with Mobile Scope"
+    - component: "Mobile Scope Document"
+      responsibility: |
+        Defines Flutter screen inventory, navigation flows, offline capabilities, push notification integration,
+        GPS/geofencing specs, and platform-specific considerations.
+      interfaces:
+        - "Consumes API endpoint inventory from Backend Scope"
+        - "Consumes requirement IDs from SRS"
+        - "Shares design system tokens with Frontend Scope"
+    - component: "Integration Architecture Document"
+      responsibility: |
+        Defines all system integration patterns: Central Auth, NATS messaging for hiring sync,
+        future POS integrations, data sync patterns, and event schema definitions.
+      interfaces:
+        - "Consumes auth requirements from SRS"
+        - "Consumes NATS event patterns from Backend Scope"
+        - "Defines integration contracts consumed by Backend Scope"
+  dependencies:
+    - component: "Backend Scope"
+      relationship: "Depends on SRS for functional requirements; depends on Integration Architecture for auth/NATS patterns"
+    - component: "Frontend Scope"
+      relationship: "Depends on SRS for requirements; depends on Backend Scope for API contracts"
+    - component: "Mobile Scope"
+      relationship: "Depends on SRS for requirements; depends on Backend Scope for API contracts"
+    - component: "Integration Architecture"
+      relationship: "Depends on SRS for integration requirements; co-developed with Backend Scope"
+  integration_points:
+    - "SRS requirement IDs → all scope documents (traceability)"
+    - "Backend API inventory → Frontend + Mobile scope (API consumption)"
+    - "Integration Architecture event schemas → Backend Scope (event handling)"
+    - "SRS data model → Backend Scope DB schema (entity mapping)"
+
+contracts:
+  - from_task: "task-srs"
+    to_task: "task-backend-scope"
+    interface: "Functional requirements with IDs, data model overview, user roles, business rules, feature phase annotations"
+    format: "Markdown document with structured requirement IDs (FR-XXX-NNN), data entity table, role matrix"
+
+  - from_task: "task-srs"
+    to_task: "task-integration-arch"
+    interface: "Integration requirements, auth requirements, notification requirements, external system requirements"
+    format: "Markdown sections: NFR-INT-*, NFR-AUTH-*, NFR-NOTIF-* requirement IDs"
+
+  - from_task: "task-srs"
+    to_task: "task-frontend-scope"
+    interface: "Functional requirements, UI/UX patterns, user roles, feature phase annotations"
+    format: "Requirement IDs (FR-XXX-NNN), UI pattern catalog, role-based access matrix"
+
+  - from_task: "task-srs"
+    to_task: "task-mobile-scope"
+    interface: "Functional requirements, mobile-specific features, user roles, notification types, feature phase annotations"
+    format: "Requirement IDs (FR-XXX-NNN), mobile feature flags, notification catalog"
+
+  - from_task: "task-backend-scope"
+    to_task: "task-frontend-scope"
+    interface: "Complete RESTful API endpoint inventory with request/response schemas, WebSocket/SSE event catalog"
+    format: "API table: Method, Path, Description, Request Body, Response Schema, Auth Required"
+
+  - from_task: "task-backend-scope"
+    to_task: "task-mobile-scope"
+    interface: "Complete RESTful API endpoint inventory, push notification payload schemas, GPS/geofence API contracts"
+    format: "API table: Method, Path, Description, Request Body, Response Schema, Auth Required"
+
+  - from_task: "task-integration-arch"
+    to_task: "task-backend-scope"
+    interface: "Auth integration patterns, NATS subject/topic definitions, event schema definitions, POS integration strategy"
+    format: "Sequence diagrams, event schema YAML, auth flow diagrams"
+
+tasks:
+  # ===========================================================================
+  # WAVE 1: Foundation — SRS Document
+  # ===========================================================================
+  - id: "task-srs"
+    title: "Generate Software Requirements Specification (SRS) Document"
+    description: |
+      Create the comprehensive SRS document for the scheduling system. This is the foundation document that
+      all scope documents depend on. Must cover ALL 63+ features from the research findings across 13 categories:
+      Scheduling (17), Time Tracking (13), Breaks (4), Communication (6), Labor Costs (8), Reporting (4),
+      PTO Management (2), Task Management (2), Document Management (3), Payroll (2), Mobile (12),
+      Integrations (7+), and Labor Compliance (4).
+
+      Document structure:
+      1. Introduction (purpose, scope, definitions, references)
+      2. System Overview (architecture: Laravel backend, Next.js frontend, Flutter mobile, Central Auth, NATS)
+      3. Stakeholders & User Roles (Admin, Manager, Employee — with permission matrix)
+      4. Functional Requirements — organized by category, each with:
+         - Unique ID (FR-SCHED-001, FR-TIME-001, etc.)
+         - Description, acceptance criteria, priority (MVP/P2/P3)
+         - User role interactions
+         - Business rules and automation logic
+      5. Non-Functional Requirements (performance, security, scalability, availability, compliance)
+      6. Data Model Overview (core entities: Employee, Shift, Schedule, Location, Position, TimeEntry, etc.)
+      7. Integration Requirements (Central Auth, NATS/Hiring, POS, Calendar sync)
+      8. Notification System Requirements (push, SMS, in-app, email — triggers and templates)
+      9. Automation & Business Rules (conflict detection, overtime rules, break rules, geofencing)
+      10. Assumptions & Constraints
+      11. Appendices (glossary, research references, competitor feature gap analysis)
+
+      Key inputs: docs/plan/sched-2026-001/research_findings_sling_features.yaml (all sections)
+    wave: 1
+    agent: "gem-documentation-writer"
+    priority: high
+    status: pending
+    dependencies: []
+    context_files:
+      - "docs/plan/sched-2026-001/research_findings_sling_features.yaml": "Complete Sling feature inventory (63+ features), competitor analysis, UI/UX patterns, notification types, automation capabilities, pricing tiers, open questions"
+      - "docs/plan/sched-2026-001/plan.yaml": "Plan context, architecture decisions, contracts, open questions"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 500
+    focus_area: "SRS documentation"
+    verification:
+      - "All 63+ features from research findings are covered with unique requirement IDs"
+      - "Every feature has MVP/P2/P3 phase annotation"
+      - "User role matrix is complete (Admin, Manager, Employee)"
+      - "Non-functional requirements cover performance, security, scalability, availability"
+      - "Data model overview lists all core entities and relationships"
+      - "Integration requirements reference Central Auth, NATS, POS, Calendar"
+      - "Notification catalog covers all 30+ notification types from research"
+    acceptance_criteria:
+      - "Document follows IEEE 830-style SRS structure"
+      - "Every functional requirement has a unique traceable ID"
+      - "All 13 feature categories from research are represented"
+      - "Priority annotations (MVP/P2/P3) are present on every feature"
+      - "Data model section defines entities sufficient for backend schema design"
+      - "Document is saved to docs/srs/scheduling-srs.md"
+    failure_modes:
+      - scenario: "Feature coverage gap — some of the 63+ features missed"
+        likelihood: medium
+        impact: high
+        mitigation: "Cross-reference output against research_findings feature list systematically by category"
+      - scenario: "Requirement IDs inconsistent or duplicated"
+        likelihood: low
+        impact: medium
+        mitigation: "Use structured ID scheme per category: FR-{CATEGORY}-{NNN}"
+    task_type: "documentation"
+    audience: "developers"
+    coverage_matrix:
+      - "System overview and architecture"
+      - "All 13 feature categories with full requirement specifications"
+      - "Non-functional requirements"
+      - "Data model overview"
+      - "Integration requirements"
+      - "Notification system"
+      - "Automation and business rules"
+
+  # ===========================================================================
+  # WAVE 2: Backend Scope + Integration Architecture (parallel)
+  # ===========================================================================
+  - id: "task-backend-scope"
+    title: "Generate Backend Scope Document (Laravel Microservice)"
+    description: |
+      Create the comprehensive backend scope document for the Laravel microservice. This document defines
+      everything a backend team needs to build the scheduling service.
+
+      Document structure:
+      1. Service Architecture Overview
+         - Microservice pattern within larger system
+         - Service boundaries and responsibilities
+         - Technology stack (Laravel, PHP 8.x, MySQL/PostgreSQL, Redis, NATS)
+      2. Authentication & Authorization
+         - Central Auth integration (JWT validation, role/permission mapping)
+         - Middleware design for auth enforcement
+         - Role-based access control (Admin, Manager, Employee scopes)
+      3. RESTful API Endpoint Inventory
+         - Complete endpoint listing organized by domain: Scheduling, Time Tracking, Breaks,
+           Communication, Labor Costs, Reporting, PTO, Tasks, Documents, Payroll, Notifications
+         - For each endpoint: Method, URI, Description, Request/Response schema, Auth/Permissions
+         - API versioning strategy (e.g., /api/v1/)
+         - Pagination, filtering, sorting conventions
+      4. Database Schema Design
+         - Entity-Relationship diagram descriptions
+         - Table definitions for all entities (employees, shifts, schedules, locations, positions,
+           time_entries, breaks, messages, newsfeeds, tasks, documents, pto_balances, etc.)
+         - Indexes, constraints, soft deletes
+         - Multi-tenancy approach (organization-scoped data)
+      5. NATS Integration
+         - Employee data sync from hiring system
+         - Subject/topic naming conventions
+         - Event handlers for employee lifecycle (created, updated, deactivated)
+         - Idempotency and retry patterns
+      6. Event-Driven Architecture
+         - Internal domain events (ShiftCreated, SchedulePublished, ClockIn, etc.)
+         - Event listeners and side effects
+         - Event sourcing considerations
+      7. Caching Strategy
+         - Redis caching for schedules, employee rosters, permissions
+         - Cache invalidation patterns
+      8. Queue/Job Processing
+         - Async jobs: notification dispatch, report generation, payroll export, schedule publishing
+         - Queue configuration and priorities
+      9. Notification Service Design
+         - Multi-channel dispatch (push, SMS, in-app, email)
+         - Notification templates and triggers
+         - User preference management
+      10. File Storage
+          - Employee document storage (S3/compatible)
+          - Export file generation (CSV, PDF)
+      11. API Rate Limiting & Security
+          - Rate limiting per endpoint category
+          - Input validation, CORS, CSRF
+      12. Testing Strategy
+          - Unit, feature, integration test approach
+
+      Must trace every API endpoint back to an SRS requirement ID.
+    wave: 2
+    agent: "gem-documentation-writer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-srs"
+    context_files:
+      - "docs/srs/scheduling-srs.md": "SRS document — functional requirements, data model, integration requirements, user roles"
+      - "docs/plan/sched-2026-001/research_findings_sling_features.yaml": "Feature details, automation capabilities, notification types"
+      - "docs/plan/sched-2026-001/plan.yaml": "Architecture decisions, contracts"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 500
+    focus_area: "Laravel backend scope"
+    verification:
+      - "Every SRS functional requirement maps to at least one API endpoint"
+      - "Database schema covers all entities from SRS data model"
+      - "NATS integration section defines subject naming and event handlers"
+      - "Auth section describes Central Auth JWT validation flow"
+      - "Notification service covers all channels (push, SMS, in-app, email)"
+      - "API versioning strategy is defined"
+      - "Queue jobs are identified for all async operations"
+    acceptance_criteria:
+      - "Complete API inventory with Method, URI, Description, Request/Response, Auth for every endpoint"
+      - "Database schema defines all tables with columns, types, constraints, and relationships"
+      - "Traceability matrix linking API endpoints to SRS requirement IDs"
+      - "NATS subject definitions and event schemas documented"
+      - "Document saved to docs/scope/backend-scope.md"
+    failure_modes:
+      - scenario: "API endpoints miss features covered in SRS"
+        likelihood: medium
+        impact: high
+        mitigation: "Build API inventory by walking through SRS requirements category by category, ensuring coverage"
+      - scenario: "Database schema normalization issues or missing relationships"
+        likelihood: low
+        impact: medium
+        mitigation: "Cross-reference every entity mentioned in SRS data model; validate foreign key relationships"
+    task_type: "documentation"
+    audience: "developers"
+    coverage_matrix:
+      - "Service architecture and boundaries"
+      - "Authentication and authorization"
+      - "Complete API endpoint inventory"
+      - "Database schema design"
+      - "NATS integration patterns"
+      - "Event-driven architecture"
+      - "Caching, queues, notifications, file storage"
+
+  - id: "task-integration-arch"
+    title: "Generate Integration Architecture Document"
+    description: |
+      Create the integration architecture document covering all external system integrations.
+
+      Document structure:
+      1. Integration Overview
+         - System context diagram description (scheduling service + all external systems)
+         - Integration principles (loose coupling, event-driven, adapter pattern)
+      2. Central Auth Integration
+         - Authentication flow (JWT-based SSO)
+         - Token validation and refresh strategy
+         - Role/permission claim mapping to scheduling system roles
+         - Session management across services
+         - User provisioning flow (how auth users map to scheduling employees)
+      3. NATS Messaging — Hiring System Sync
+         - Message broker architecture
+         - Subject/topic hierarchy (e.g., hiring.employee.created, hiring.employee.updated)
+         - Event schemas for each message type (employee created, updated, deactivated, role changed)
+         - Consumer group pattern for scaling
+         - Error handling: dead letter queues, retry policies
+         - Idempotency guarantees
+         - Data mapping: hiring system employee fields → scheduling system employee fields
+         - Initial data sync strategy (bulk import vs incremental)
+      4. Future POS Integration Strategy
+         - Integration approach (adapter pattern for multiple POS systems)
+         - Data flow: sales data → labor cost comparison
+         - Target POS systems (Toast, Square, Shopify)
+         - Webhook vs polling patterns
+         - Revenue data schema
+      5. Calendar Sync Integration
+         - iCal feed generation for external calendars
+         - Google Calendar, Apple Calendar, Outlook support
+         - Sync frequency and conflict resolution
+      6. Payroll System Integration
+         - Timesheet export formats
+         - Integration with Gusto, Toast Payroll
+         - Custom CSV export specification
+      7. Data Consistency Patterns
+         - Eventual consistency model across services
+         - Saga pattern for cross-service operations
+         - Conflict resolution strategies
+      8. Monitoring & Observability
+         - Integration health checks
+         - Message queue monitoring
+         - Dead letter queue alerting
+      9. Security Considerations
+         - Service-to-service authentication
+         - Data encryption in transit and at rest
+         - PII handling across integration boundaries
+    wave: 2
+    agent: "gem-documentation-writer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-srs"
+    context_files:
+      - "docs/srs/scheduling-srs.md": "Integration requirements, auth requirements, notification requirements"
+      - "docs/plan/sched-2026-001/research_findings_sling_features.yaml": "Integration partners, calendar sync, payroll integrations"
+      - "docs/plan/sched-2026-001/plan.yaml": "Architecture context — Central Auth, NATS, hiring system, POS"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 400
+    focus_area: "Integration architecture"
+    verification:
+      - "Central Auth integration defines complete auth flow with JWT validation"
+      - "NATS section defines subject hierarchy, event schemas, and error handling"
+      - "POS integration strategy covers adapter pattern for multiple systems"
+      - "Calendar sync defines iCal feed generation approach"
+      - "Payroll export covers Gusto, Toast Payroll, and CSV formats"
+      - "Security section addresses service-to-service auth and PII handling"
+    acceptance_criteria:
+      - "Complete auth flow documented with sequence diagram descriptions"
+      - "NATS event schemas defined for all employee lifecycle events"
+      - "POS adapter pattern documented with extensibility for future systems"
+      - "Data mapping tables for hiring system → scheduling system fields"
+      - "Document saved to docs/scope/integration-architecture.md"
+    failure_modes:
+      - scenario: "Auth integration assumptions don't match actual Central Auth implementation"
+        likelihood: medium
+        impact: medium
+        mitigation: "Document all assumptions explicitly; use adapter pattern so auth flow can be swapped"
+      - scenario: "NATS event schema design too rigid for future hiring system changes"
+        likelihood: low
+        impact: medium
+        mitigation: "Design schemas with versioning and optional fields; document schema evolution strategy"
+    task_type: "documentation"
+    audience: "developers"
+    coverage_matrix:
+      - "Central Auth integration"
+      - "NATS messaging patterns"
+      - "POS integration strategy"
+      - "Calendar and payroll sync"
+      - "Data consistency and security"
+
+  # ===========================================================================
+  # WAVE 3: Frontend Scope + Mobile Scope (parallel, depend on backend API)
+  # ===========================================================================
+  - id: "task-frontend-scope"
+    title: "Generate Frontend Scope Document (Next.js Dashboard)"
+    description: |
+      Create the comprehensive frontend scope document for the Next.js scheduling pages within the existing dashboard.
+
+      Document structure:
+      1. Integration with Existing Dashboard
+         - Assumptions about current dashboard (routing, layout, auth, design system)
+         - How scheduling pages fit into existing navigation
+         - Shared services and utilities to leverage
+      2. Page Structure & Routing
+         - Page inventory: Schedule Builder, Schedule View, Time Clock, Timesheets, Reports,
+           Communication (Messages, Newsfeed), Employee Management, PTO Management, Task Management,
+           Settings, Notifications
+         - Route definitions (e.g., /dashboard/schedule, /dashboard/time-clock, etc.)
+         - Page-level permissions (role-based access)
+      3. Component Architecture
+         - Shared component library: ScheduleGrid, ShiftCard, TimeClockWidget, TimesheetTable,
+           EmployeeAvatar, ConflictBadge, NotificationBell, etc.
+         - Component hierarchy per page
+         - Design system integration (colors, typography, spacing)
+      4. State Management
+         - Approach recommendation (React Query/TanStack Query for server state, Zustand/Context for UI state)
+         - Cache invalidation strategy for real-time data
+         - Optimistic updates for drag-and-drop operations
+      5. API Integration Layer
+         - API client setup (Axios/fetch wrapper)
+         - Authentication header injection
+         - Error handling patterns
+         - Request/response type definitions
+         - Endpoint consumption mapping (which pages call which endpoints)
+      6. Real-Time Updates
+         - WebSocket or SSE strategy for live schedule updates
+         - Events to subscribe to: schedule changes, new messages, shift swaps, clock-in/out
+         - Reconnection and state reconciliation
+      7. Drag-and-Drop Scheduling Interface
+         - Library recommendation (dnd-kit, react-beautiful-dnd successor)
+         - Interaction patterns: create shift, move shift, resize shift, swap shifts
+         - Conflict detection UI (visual indicators, warnings, blocking)
+         - Performance optimization for large schedules (virtualization)
+      8. UI/UX Specifications
+         - Calendar grid view (employees × days)
+         - Filter controls (location, position, employee, day part, tags)
+         - Color coding scheme for shifts
+         - Availability overlay on schedule grid
+         - Budget/overtime warning indicators
+         - Responsive breakpoints and behaviors
+      9. Accessibility
+         - WCAG 2.1 AA compliance targets
+         - Keyboard navigation for schedule grid
+         - Screen reader support for shift management
+         - Focus management for drag-and-drop
+      10. Performance Requirements
+          - Page load time targets
+          - Schedule grid rendering optimization (large datasets)
+          - Bundle size considerations
+          - Code splitting strategy
+    wave: 3
+    agent: "gem-documentation-writer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-srs"
+      - "task-backend-scope"
+    context_files:
+      - "docs/srs/scheduling-srs.md": "Functional requirements, UI/UX patterns, user roles"
+      - "docs/scope/backend-scope.md": "API endpoint inventory, WebSocket/SSE events, auth patterns"
+      - "docs/plan/sched-2026-001/research_findings_sling_features.yaml": "UI/UX patterns section, mobile features, design principles"
+      - "docs/plan/sched-2026-001/plan.yaml": "Architecture context, contracts"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 450
+    focus_area: "Next.js frontend scope"
+    verification:
+      - "Page inventory covers all feature categories from SRS"
+      - "Component architecture includes all shared components needed across pages"
+      - "API integration maps to endpoints from Backend Scope"
+      - "Drag-and-drop specification covers create, move, resize, swap interactions"
+      - "Real-time update strategy defined with specific events"
+      - "Accessibility section targets WCAG 2.1 AA"
+      - "Responsive design breakpoints defined"
+    acceptance_criteria:
+      - "Complete page inventory with routes and role-based access"
+      - "Component hierarchy documented for each major page"
+      - "API consumption mapping: page → endpoints"
+      - "Drag-and-drop scheduling interface fully specified"
+      - "Real-time update events and reconnection strategy defined"
+      - "Document saved to docs/scope/frontend-scope.md"
+    failure_modes:
+      - scenario: "Component architecture doesn't align with existing dashboard patterns"
+        likelihood: medium
+        impact: medium
+        mitigation: "Document clear assumptions about existing dashboard; use adapter components at integration boundaries"
+      - scenario: "Drag-and-drop performance issues not addressed for large schedules"
+        likelihood: medium
+        impact: medium
+        mitigation: "Specify virtualization requirements and performance budget in the document"
+    task_type: "documentation"
+    audience: "developers"
+    coverage_matrix:
+      - "Dashboard integration and routing"
+      - "Component architecture"
+      - "State management and API integration"
+      - "Real-time updates"
+      - "Drag-and-drop scheduling"
+      - "Accessibility and performance"
+
+  - id: "task-mobile-scope"
+    title: "Generate Mobile Scope Document (Flutter)"
+    description: |
+      Create the comprehensive mobile scope document for the Flutter application.
+
+      Document structure:
+      1. Platform Overview
+         - Target platforms: iOS and Android
+         - Flutter version and architecture pattern (BLoC/Riverpod recommendation)
+         - Design system shared with web (design tokens, color palette, typography)
+      2. Screen Inventory & Navigation
+         - Screen list: Home/Dashboard, Schedule View, Shift Detail, Available Shifts,
+           Time Clock, Timesheet View, Messages (Private + Group), Newsfeed, Announcements,
+           Shift Swap Request, Time-Off Request, Task List, Task Detail, Profile, Settings, Notifications
+         - Navigation pattern (bottom tabs + stack navigation)
+         - Deep linking support (open specific shift, message, etc.)
+      3. Feature Specifications per Screen
+         - For each screen: description, user interactions, data requirements, UI layout
+         - Role-based screen access (Admin, Manager, Employee)
+         - Gesture interactions (swipe to clock in, pull to refresh, etc.)
+      4. Offline Capabilities
+         - Offline-first strategy for schedule viewing
+         - Local database (Hive, SQLite, or Drift) for offline cache
+         - Sync strategy when connectivity restored
+         - Conflict resolution for offline edits
+         - What works offline vs requires connectivity
+      5. Push Notification Integration
+         - Firebase Cloud Messaging (FCM) setup
+         - Notification categories and channels
+         - Notification payload schemas
+         - Background notification handling
+         - Notification preferences/settings
+         - Badge count management
+      6. GPS & Geofencing
+         - Location permissions flow (iOS + Android)
+         - Geofence registration per work location
+         - Clock-in/out location verification
+         - Background location considerations
+         - Battery optimization strategies
+         - IP address fallback for indoor locations
+      7. API Consumption
+         - HTTP client setup (Dio/http package)
+         - Auth token management (secure storage, refresh)
+         - API response models and serialization
+         - Pagination handling
+         - Error handling and retry patterns
+      8. State Management
+         - Architecture pattern recommendation with justification
+         - Repository pattern for data layer
+         - Dependency injection approach
+      9. Platform-Specific Considerations
+         - iOS: App Store guidelines, background modes, location permissions
+         - Android: Background restrictions, battery optimization, notification channels
+         - Biometric authentication support
+      10. Performance & Quality
+          - App size targets
+          - Cold/warm start time targets
+          - Memory management for large schedules
+          - Image caching strategy
+          - Test strategy (unit, widget, integration)
+    wave: 3
+    agent: "gem-documentation-writer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-srs"
+      - "task-backend-scope"
+    context_files:
+      - "docs/srs/scheduling-srs.md": "Functional requirements, mobile features, notification types, user roles"
+      - "docs/scope/backend-scope.md": "API endpoint inventory, push notification payloads, auth patterns"
+      - "docs/plan/sched-2026-001/research_findings_sling_features.yaml": "Mobile app section (12 features), UI/UX patterns, geofencing details"
+      - "docs/plan/sched-2026-001/plan.yaml": "Architecture context, contracts"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 450
+    focus_area: "Flutter mobile scope"
+    verification:
+      - "Screen inventory covers all mobile features from SRS"
+      - "Offline capability section defines what works offline vs online"
+      - "Push notification integration covers FCM setup, channels, and payloads"
+      - "GPS/geofencing covers both iOS and Android permission flows"
+      - "API consumption maps to Backend Scope endpoints"
+      - "Platform-specific section covers iOS App Store and Android guidelines"
+    acceptance_criteria:
+      - "Complete screen inventory with navigation flows"
+      - "Offline strategy defined with sync and conflict resolution"
+      - "Push notification architecture covers all notification types from SRS"
+      - "Geofencing implementation specified with battery optimization"
+      - "Platform-specific considerations for both iOS and Android"
+      - "Document saved to docs/scope/mobile-scope.md"
+    failure_modes:
+      - scenario: "Offline sync strategy too complex without clear conflict resolution"
+        likelihood: medium
+        impact: medium
+        mitigation: "Define clear offline priority rules: server wins for schedules, client wins for draft clock-in/out"
+      - scenario: "Geofencing battery drain concerns not adequately addressed"
+        likelihood: low
+        impact: medium
+        mitigation: "Specify significant vs non-significant location updates, background mode limits, and iOS/Android-specific optimizations"
+    task_type: "documentation"
+    audience: "developers"
+    coverage_matrix:
+      - "Screen inventory and navigation"
+      - "Offline capabilities"
+      - "Push notifications"
+      - "GPS and geofencing"
+      - "API consumption patterns"
+      - "Platform-specific considerations"
+
+  # ===========================================================================
+  # WAVE 3: Review task (after all documents)
+  # ===========================================================================
+  - id: "task-review"
+    title: "Cross-Document Consistency Review"
+    description: |
+      Review all 5 documents for consistency, completeness, and traceability:
+      1. Verify every SRS functional requirement traces to at least one Backend API endpoint
+      2. Verify Frontend and Mobile pages cover all user-facing SRS requirements
+      3. Verify Integration Architecture aligns with Backend Scope's auth and NATS sections
+      4. Check for conflicting assumptions across documents
+      5. Verify terminology consistency (same terms for same concepts across all docs)
+      6. Validate that phase annotations (MVP/P2/P3) are consistent across all documents
+    wave: 3
+    agent: "gem-reviewer"
+    priority: medium
+    status: pending
+    dependencies:
+      - "task-srs"
+      - "task-backend-scope"
+      - "task-integration-arch"
+      - "task-frontend-scope"
+      - "task-mobile-scope"
+    context_files:
+      - "docs/srs/scheduling-srs.md": "SRS — source of truth for requirements"
+      - "docs/scope/backend-scope.md": "Backend scope — API endpoints, DB schema"
+      - "docs/scope/frontend-scope.md": "Frontend scope — pages, components, API usage"
+      - "docs/scope/mobile-scope.md": "Mobile scope — screens, offline, geofencing"
+      - "docs/scope/integration-architecture.md": "Integration architecture — auth, NATS, POS"
+    estimated_effort: medium
+    estimated_files: 3
+    estimated_lines: 100
+    focus_area: "Cross-document consistency and traceability"
+    verification:
+      - "Traceability matrix confirms all SRS requirements are covered"
+      - "No conflicting assumptions found across documents"
+      - "Terminology is consistent across all 5 documents"
+    acceptance_criteria:
+      - "Review report lists any gaps, conflicts, or inconsistencies found"
+      - "All critical issues resolved or documented as open items"
+    failure_modes:
+      - scenario: "Significant coverage gaps found between SRS and scope documents"
+        likelihood: low
+        impact: medium
+        mitigation: "Gaps are documented with specific requirement IDs and recommended additions"
+    requires_review: true
+    review_depth: "full"
+    security_sensitive: false

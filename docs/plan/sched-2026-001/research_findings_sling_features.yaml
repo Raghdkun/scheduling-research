@@ -1,0 +1,1340 @@
+plan_id: sched-2026-001
+objective: "Comprehensively research and document ALL scheduling features from getsling.com to use as foundation for building our own scheduling system SRS document"
+focus_area: "Sling Platform - Complete Feature Inventory & Competitive Analysis"
+created_at: "2026-03-23"
+created_by: "researcher-agent"
+status: completed
+
+tldr: |
+  - Sling is a comprehensive employee scheduling & workforce management platform with 60+ distinct features across 5 major categories: Scheduling (17 features), Communication (6), Time Tracking (13), Workforce Management (12), and Task Management (2).
+  - Three-tier pricing model: Free (up to 30 users, core scheduling), Premium ($1.70/user/mo, time tracking + labor costs), Business ($3.40/user/mo, reports + PTO + kiosk).
+  - Key differentiators vs competitors: Sling lacks demand forecasting (Deputy has it), auto-scheduling AI (When I Work & Deputy), performance management (Deputy), employee engagement surveys (Deputy's Shift Pulse), and labor forecasting (When I Work). These represent feature gaps to consider.
+  - Platform is cross-device (Web, iOS, Android), supports multi-location businesses, and integrates with POS systems (Toast, Square), payroll (Gusto, Toast Payroll), and HR tools.
+  - Core UX pattern: drag-and-drop schedule builder with template reuse, real-time conflict detection, and instant mobile push notifications. Communication is built-in (not a separate tool).
+
+research_metadata:
+  methodology: "Multi-pass web scraping via fetch_webpage of 20+ Sling pages and 3 competitor pages. Cross-referenced pricing page feature matrix with individual feature pages for detail extraction. Competitor analysis via Deputy and When I Work feature pages."
+  tools_used:
+    - fetch_webpage
+  scope: "Exhaustive - scraped homepage, features page, 15+ individual feature pages, pricing page, integrations page, blog index, and 2 competitor feature pages (Deputy, When I Work). 7shifts returned 404."
+  confidence: high
+  coverage: 95
+  pages_analyzed: 23
+  pages_failed:
+    - url: "https://getsling.com/time-clock/"
+      reason: "404 - correct URL is /employee-time-clock/"
+    - url: "https://getsling.com/reporting/"
+      reason: "404 - reporting is part of Business tier, no dedicated page"
+    - url: "https://7shifts.com/features/"
+      reason: "404 - page not found"
+
+# =============================================================================
+# SECTION 1: COMPLETE SLING FEATURE INVENTORY
+# =============================================================================
+
+sling_features:
+
+  # ---------------------------------------------------------------------------
+  # 1. SCHEDULING
+  # ---------------------------------------------------------------------------
+  scheduling:
+    category: "Core Scheduling"
+    tier_availability: "Free (core), Premium (calendar sync), Business (auto-assign)"
+    features:
+
+      - name: "Shift Scheduling"
+        tier: "Free"
+        description: "Create and manage employee work schedules using a drag-and-drop interface. Build schedules in minutes rather than hours."
+        sub_features:
+          - "Drag-and-drop shift placement on a visual calendar"
+          - "Create shifts with start time, end time, position, and location"
+          - "View schedule by day, week, or longer periods"
+          - "Filter schedules by location, position, or employee"
+          - "Color-coded shifts for visual clarity"
+        user_roles:
+          admin: "Full create/edit/delete access to all schedules"
+          manager: "Create/edit schedules for their location(s)"
+          employee: "View their own schedule, request changes"
+        ui_patterns:
+          - "Calendar grid view with employees as rows and days as columns"
+          - "Drag-and-drop shift assignment"
+          - "Click-to-create new shift"
+          - "Visual conflict indicators (overlapping shifts, overtime warnings)"
+
+      - name: "Shift Templates"
+        tier: "Free"
+        description: "Save commonly-used shift configurations as templates for quick reuse across scheduling periods."
+        sub_features:
+          - "Save any shift configuration as a reusable template"
+          - "Apply templates to future weeks"
+          - "Copy entire weeks to future periods"
+        automation: "Templates auto-populate shifts, reducing manual entry"
+
+      - name: "Schedule Templates"
+        tier: "Free"
+        description: "Save entire weekly schedules as templates to replicate to future weeks."
+        sub_features:
+          - "Save full week schedules as templates"
+          - "Replicate schedules to future weeks with one click"
+          - "Modify replicated schedules as needed"
+        automation: "One-click replication of recurring schedules"
+
+      - name: "Shift Alarms"
+        tier: "Free"
+        description: "Automated notifications to remind employees of upcoming shifts."
+        sub_features:
+          - "Push notifications before shift start"
+          - "Configurable reminder timing"
+          - "Reduce no-shows and late arrivals"
+        notification_types:
+          - "Push notification (mobile app)"
+          - "In-app notification"
+
+      - name: "SMS Shift Alarms"
+        tier: "Premium+"
+        description: "Text message notifications for shift reminders, reaching employees even without the app."
+        notification_types:
+          - "SMS text message"
+
+      - name: "Shift Offers / Available Shifts"
+        tier: "Free"
+        description: "Post open shifts that employees can claim/apply for, enabling self-scheduling."
+        sub_features:
+          - "Post unfilled shifts as available for employees to claim"
+          - "Employees apply for available shifts they want to work"
+          - "Manager approves or auto-assigns applicants"
+          - "Slots on available shifts - limit how many can apply"
+        user_roles:
+          manager: "Create and post available shifts, approve applicants"
+          employee: "View and apply for available shifts"
+        automation: "Employees self-select from posted shifts"
+
+      - name: "Time-Off Requests"
+        tier: "Free"
+        description: "Employees submit time-off requests digitally; managers approve/deny from the platform."
+        sub_features:
+          - "Submit time-off requests with dates and reason"
+          - "Manager approval/denial workflow"
+          - "View time-off requests alongside schedule"
+          - "Find replacement coverage when approving time off"
+          - "Automatic schedule conflict detection"
+        user_roles:
+          employee: "Submit requests"
+          manager: "Approve/deny, find replacements"
+
+      - name: "Long-Term Scheduling"
+        tier: "Free"
+        description: "Plan schedules weeks or months in advance for better workforce planning."
+        sub_features:
+          - "Schedule beyond the current week"
+          - "View and plan for upcoming periods"
+          - "Long-range visibility for employees"
+
+      - name: "Shift Swaps"
+        tier: "Free"
+        description: "Employees can trade shifts with each other, subject to manager approval."
+        sub_features:
+          - "Employee initiates swap request with another employee"
+          - "Second employee accepts/declines"
+          - "Manager final approval required"
+          - "Automatic eligibility checking"
+        user_roles:
+          employee: "Initiate and accept swap requests"
+          manager: "Final approval of swaps"
+        automation: "System checks for conflicts before allowing swaps"
+
+      - name: "Unavailability"
+        tier: "Free"
+        description: "Employees set recurring or one-time unavailability, which is visible during scheduling."
+        sub_features:
+          - "Set recurring weekly unavailability"
+          - "Set one-time unavailability"
+          - "Visible to managers during schedule creation"
+          - "Conflict warnings if scheduling during unavailable times"
+
+      - name: "Day Parts"
+        tier: "Free"
+        description: "Divide the day into named segments (e.g., morning, afternoon, evening) for easier shift categorization."
+        sub_features:
+          - "Define custom day parts (breakfast, lunch, dinner, etc.)"
+          - "Assign shifts to day parts"
+          - "Filter and view by day part"
+
+      - name: "Calendar Synchronization"
+        tier: "Premium"
+        description: "Sync Sling schedule with external calendar apps (Google Calendar, Apple Calendar, etc.)."
+        sub_features:
+          - "Export schedule to Google Calendar"
+          - "Export schedule to Apple Calendar"
+          - "Export schedule to Outlook/other iCal-compatible calendars"
+          - "Automatic sync of schedule changes"
+        integration_points:
+          - "Google Calendar"
+          - "Apple Calendar"
+          - "Outlook"
+          - "Any iCal-compatible calendar"
+
+      - name: "Auto-Assigning"
+        tier: "Business"
+        description: "Automatically assign employees to available shifts based on availability and qualifications."
+        automation: "System auto-assigns employees to open shifts"
+
+      - name: "Tags"
+        tier: "Free"
+        description: "Label shifts with custom tags for filtering, categorization, and organization."
+        sub_features:
+          - "Create custom tags"
+          - "Apply tags to shifts"
+          - "Filter schedule view by tags"
+
+      - name: "Mandatory Breaks"
+        tier: "Free"
+        description: "Configure mandatory break rules that are enforced during scheduling."
+        sub_features:
+          - "Set mandatory break duration per shift length"
+          - "Automated break insertion into shifts"
+          - "Compliance with labor law break requirements"
+
+      - name: "Conflict Detection"
+        tier: "Free"
+        description: "Real-time alerts during scheduling for double-bookings, overtime, and other conflicts."
+        alert_types:
+          - "Double booking warning"
+          - "Overtime threshold warning"
+          - "Unavailability conflict"
+          - "Time-off request conflict"
+          - "Skill/qualification mismatch"
+          - "Labor cost overrun"
+          - "Budget limit exceeded"
+        automation: "Real-time validation as shifts are placed"
+
+      - name: "Multi-Location Scheduling"
+        tier: "Free"
+        description: "Manage schedules across multiple business locations from a single account."
+        sub_features:
+          - "Filter and view schedules by location"
+          - "Assign employees to specific locations"
+          - "Cross-location employee visibility"
+          - "Drop a pin to work locations with address/map data"
+          - "Compare labor data across locations"
+          - "Location-specific newsfeed pages"
+
+  # ---------------------------------------------------------------------------
+  # 2. TIME TRACKING & ATTENDANCE
+  # ---------------------------------------------------------------------------
+  time_tracking:
+    category: "Time Tracking & Attendance"
+    tier_availability: "Premium (mobile), Business (kiosk + reports)"
+    features:
+
+      - name: "Mobile Time Tracking"
+        tier: "Premium"
+        description: "Turn any smartphone into a time clock. Employees clock in/out from the Sling mobile app."
+        sub_features:
+          - "One-tap clock in/out from mobile app"
+          - "Clock-in/out reminders via push notification"
+          - "GPS location capture at clock-in"
+          - "Break tracking (start/end breaks)"
+        mobile_specific: true
+
+      - name: "Kiosk Time Tracking"
+        tier: "Business"
+        description: "Dedicate a tablet or device as a shared time clock kiosk for on-site clocking."
+        sub_features:
+          - "PIN-protected entry for each employee"
+          - "Shared device for team clock-in/out"
+          - "On-site verification"
+          - "Suitable for locations without individual smartphones"
+
+      - name: "Timesheets"
+        tier: "Premium"
+        description: "Automatic timesheet generation from clock-in/out data, ready for payroll export."
+        sub_features:
+          - "Automatic timesheet calculation from clock data"
+          - "View by employee, date range, or location"
+          - "Edit timesheets for corrections"
+          - "Manager review and approval workflow"
+          - "Filter by various criteria (position, location, etc.)"
+          - "Spot scheduling errors (double-booking, unclaimed shifts)"
+
+      - name: "Timesheet History"
+        tier: "Premium"
+        description: "Access historical timesheet data for auditing and reference."
+        sub_features:
+          - "View past timesheets by any date range"
+          - "Audit trail of timesheet changes"
+
+      - name: "Timesheet Approvals"
+        tier: "Premium"
+        description: "Manager workflow to review and approve timesheets before payroll export."
+        sub_features:
+          - "Approve individual or batch timesheets"
+          - "Flag discrepancies for review"
+          - "Approval status tracking"
+        user_roles:
+          manager: "Review, edit, approve timesheets"
+          employee: "View own timesheets"
+
+      - name: "Early Clock-In Prevention"
+        tier: "Premium"
+        description: "Block employees from clocking in before their scheduled shift to prevent time theft."
+        sub_features:
+          - "Configurable early clock-in window (e.g., 5 or 15 minutes)"
+          - "Employees blocked from clocking in outside window"
+        automation: "System enforces clock-in time restrictions"
+
+      - name: "Auto Clock-Out"
+        tier: "Premium"
+        description: "Automatically clock out employees who forget, preventing accidental overtime."
+        sub_features:
+          - "Auto clock-out at shift end time"
+          - "Auto clock-out after configurable idle period"
+        automation: "System automatically ends shift if employee forgets"
+
+      - name: "Geofencing"
+        tier: "Premium"
+        description: "GPS-based perimeter enforcement ensuring employees only clock in from authorized locations."
+        sub_features:
+          - "Set GPS perimeter around each work location"
+          - "Employees can only clock in when within the geofence"
+          - "GPS location logged at clock-in/out"
+          - "IP address recognition for remote workers"
+          - "Configurable distance limits per location"
+        automation: "Location verification at clock-in/out"
+
+      - name: "Attendance Reports"
+        tier: "Business"
+        description: "Track and report on employee attendance patterns including tardiness, absences, and no-shows."
+        sub_features:
+          - "Attendance pattern analysis"
+          - "No-show tracking and reporting"
+          - "Late arrival tracking"
+          - "Sick call-out tracking"
+
+      - name: "No-Shows"
+        tier: "Business"
+        description: "Track when employees miss shifts entirely without notice."
+        sub_features:
+          - "Automatic no-show detection"
+          - "No-show reporting"
+          - "Pattern identification"
+
+      - name: "Sick Call-Outs"
+        tier: "Business"
+        description: "Track and manage employee sick call-out events."
+        sub_features:
+          - "Employee sick call-out logging"
+          - "Replacement shift coverage workflow"
+
+      - name: "Late Arrivals"
+        tier: "Business"
+        description: "Track when employees clock in after their scheduled start time."
+        sub_features:
+          - "Automatic late arrival detection"
+          - "Late arrival reporting"
+          - "Notification to manager on late arrival"
+
+      - name: "Break Attestation"
+        tier: "Business"
+        description: "Require employees to confirm whether they took or missed their scheduled breaks."
+        sub_features:
+          - "Employee acknowledges break taken/missed at clock-out"
+          - "Premium pay rate allocation for missed breaks"
+          - "Compliance record keeping"
+
+  # ---------------------------------------------------------------------------
+  # 3. EMPLOYEE BREAKS
+  # ---------------------------------------------------------------------------
+  employee_breaks:
+    category: "Employee Break Management"
+    tier_availability: "Free (basic), Premium (automation), Business (attestation)"
+    features:
+
+      - name: "Break Scheduling"
+        tier: "Free"
+        description: "Schedule meal and rest breaks within shifts to comply with labor laws."
+        sub_features:
+          - "Custom-length breaks per shift"
+          - "Assign meal and/or rest breaks per shift type"
+          - "Configure break frequency and duration"
+          - "Match breaks to local labor law requirements"
+
+      - name: "Automated Break Assignment"
+        tier: "Premium"
+        description: "Automatically apply break rules to shifts based on configured policies."
+        sub_features:
+          - "Auto-insert meal breaks for shifts over X hours"
+          - "Auto-insert rest breaks per configurable rules"
+          - "Rules engine for break compliance"
+        automation: "Breaks automatically added to shifts based on rules"
+
+      - name: "Break Reminders"
+        tier: "Premium"
+        description: "Notify employees when it's time to take a break and when break time is ending."
+        notification_types:
+          - "Push notification: time to take break"
+          - "Push notification: break ending soon"
+
+      - name: "Break Tracking & Reporting"
+        tier: "Business"
+        description: "Run reports on break compliance including time spent on break, missed breaks, etc."
+        sub_features:
+          - "Time spent on break per employee"
+          - "Number of missed breaks"
+          - "Premium pay calculations for missed breaks"
+
+  # ---------------------------------------------------------------------------
+  # 4. COMMUNICATION
+  # ---------------------------------------------------------------------------
+  communication:
+    category: "Team Communication"
+    tier_availability: "Free (basic), Premium (group messaging), Business (restrictions)"
+    features:
+
+      - name: "Private Messaging"
+        tier: "Free"
+        description: "One-on-one direct messaging between any two users on the platform."
+        sub_features:
+          - "Text messages"
+          - "Image sharing"
+          - "GIF and emoji support"
+          - "Mark messages as unread"
+          - "Real-time push notifications"
+
+      - name: "Group Messaging"
+        tier: "Premium"
+        description: "Create group conversations for teams, departments, locations, or custom groups."
+        sub_features:
+          - "Create named group chats"
+          - "Group by location, department, or position"
+          - "BCC messages to multiple groups"
+          - "Image, GIF, and emoji support"
+        user_roles:
+          manager: "Create groups, send to any group"
+          employee: "Participate in assigned groups"
+
+      - name: "News Sharing / Newsfeed"
+        tier: "Free"
+        description: "Create newsfeed pages for distributing information to specific groups within the organization."
+        sub_features:
+          - "Create topic-specific newsfeed pages"
+          - "Post updates, files, pictures, and videos"
+          - "Target specific groups, departments, or locations"
+          - "Searchable newsfeed history"
+          - "Social-space-like environment within the platform"
+        user_roles:
+          admin: "Create pages, manage permissions"
+          manager: "Post to relevant pages"
+          employee: "View assigned newsfeed pages"
+
+      - name: "Announcements"
+        tier: "Free"
+        description: "Post urgent company-wide announcements that can't be missed."
+        sub_features:
+          - "Pin important announcements"
+          - "Push notification delivery"
+          - "Prominently displayed in-app"
+          - "Cannot be easily overlooked"
+
+      - name: "BCC Messages"
+        tier: "Premium"
+        description: "Send messages to groups of individuals simultaneously using BCC functionality."
+        sub_features:
+          - "Blind carbon copy to multiple recipients"
+          - "Save time with bulk messaging"
+
+      - name: "Newsfeed Restrictions"
+        tier: "Business"
+        description: "Control who can post to and view specific newsfeed pages."
+        sub_features:
+          - "Restrict posting permissions per newsfeed page"
+          - "Restrict viewing permissions"
+          - "Role-based access control"
+
+  # ---------------------------------------------------------------------------
+  # 5. LABOR COST MANAGEMENT
+  # ---------------------------------------------------------------------------
+  labor_costs:
+    category: "Labor Cost Management"
+    tier_availability: "Premium (core), Business (reports + advanced)"
+    features:
+
+      - name: "Labor Cost Management"
+        tier: "Premium"
+        description: "Assign wages to employees and calculate labor costs in real-time as you build schedules."
+        sub_features:
+          - "Assign hourly wages per employee"
+          - "Assign wages per position"
+          - "Calculate labor cost per shift"
+          - "View total labor cost per day/week/period"
+          - "Margin management per shift"
+
+      - name: "Budgeting"
+        tier: "Premium"
+        description: "Set weekly labor budgets per location and get alerts when schedules exceed them."
+        sub_features:
+          - "Set ideal labor budget per shift/day/week"
+          - "Real-time budget tracking as schedule is built"
+          - "Budget exceeded warnings"
+          - "Visual budget utilization indicators"
+        alert_types:
+          - "Warning when schedule approaches budget"
+          - "Alert when schedule exceeds budget"
+
+      - name: "Overtime Tracking"
+        tier: "Premium"
+        description: "Track and prevent overtime with configurable rules and real-time alerts."
+        sub_features:
+          - "Set overtime thresholds per employee"
+          - "Calculate overtime costs during scheduling"
+          - "Alert when employees approach overtime"
+          - "Suggest alternatives to avoid overtime"
+          - "Overtime calculator for labor law compliance"
+        automation: "Proactive overtime prevention during schedule creation"
+
+      - name: "Clopening Prevention"
+        tier: "Premium"
+        description: "Detect and prevent close-then-open (clopening) shift patterns that give employees insufficient rest."
+        sub_features:
+          - "Detect when an employee closes one day and opens the next"
+          - "Alert managers to clopening situations"
+          - "Configurable minimum rest period between shifts"
+
+      - name: "Holiday Pay"
+        tier: "Premium"
+        description: "Configure holiday pay rates and automatically apply them to holiday shifts."
+        sub_features:
+          - "Define holidays in the system"
+          - "Set holiday pay multipliers"
+          - "Auto-calculate holiday pay in labor costs"
+
+      - name: "Premium Pay"
+        tier: "Business"
+        description: "Support for various premium pay scenarios (overtime, holiday, missed breaks, etc.)."
+        sub_features:
+          - "Configurable premium pay rates"
+          - "Auto-application based on rules"
+          - "Reporting on premium pay costs"
+
+      - name: "Salary Support"
+        tier: "Business"
+        description: "Support for salaried employees in addition to hourly staff."
+        sub_features:
+          - "Track salaried employee schedules"
+          - "Differentiate between hourly and salary in reporting"
+
+      - name: "Labor vs Revenue Tracking"
+        tier: "Premium"
+        description: "Compare labor costs against sales revenue to maintain target labor percentages."
+        sub_features:
+          - "View historical and projected sales revenue"
+          - "Calculate labor cost as percentage of sales"
+          - "Set target labor percentage goals"
+          - "Track actual vs target labor percentage"
+          - "Revenue data from POS integrations"
+
+  # ---------------------------------------------------------------------------
+  # 6. REPORTING & ANALYTICS
+  # ---------------------------------------------------------------------------
+  reporting:
+    category: "Reporting & Analytics"
+    tier_availability: "Business"
+    features:
+
+      - name: "Payroll Reports"
+        tier: "Business"
+        description: "Generate comprehensive payroll reports for export to payroll processors."
+        sub_features:
+          - "Customizable date range selection"
+          - "Employee hours summaries"
+          - "Overtime hours breakdown"
+          - "Export to payroll systems"
+          - "Custom pay period support (weekly, bi-weekly, monthly)"
+
+      - name: "Labor Reports"
+        tier: "Business"
+        description: "Analyze labor costs by various dimensions (employee, location, position, time period)."
+        sub_features:
+          - "Labor cost by employee"
+          - "Labor cost by location"
+          - "Labor cost by position"
+          - "Labor cost by time period"
+          - "Labor cost trends over time"
+
+      - name: "Sales Reports"
+        tier: "Business"
+        description: "View sales data from integrated POS systems alongside labor data."
+        sub_features:
+          - "Sales revenue by period"
+          - "Labor as percentage of sales"
+          - "Sales vs labor cost comparison"
+          - "Historical sales data"
+
+      - name: "Attendance Reports"
+        tier: "Business"
+        description: "Track employee attendance patterns, tardiness, no-shows, and call-outs."
+        sub_features:
+          - "No-show frequency reports"
+          - "Late arrival reports"
+          - "Sick call-out reports"
+          - "Attendance pattern analysis"
+
+  # ---------------------------------------------------------------------------
+  # 7. PTO / LEAVE MANAGEMENT
+  # ---------------------------------------------------------------------------
+  pto_management:
+    category: "PTO & Leave Management"
+    tier_availability: "Free (requests), Business (PTO tracking)"
+    features:
+
+      - name: "Time-Off Requests"
+        tier: "Free"
+        description: "Digital submission and approval workflow for employee time-off requests."
+        sub_features:
+          - "Employee submits request with dates"
+          - "Manager approval/denial"
+          - "Calendar integration showing approved time off"
+          - "Automatic conflict detection during scheduling"
+
+      - name: "PTO Management"
+        tier: "Business"
+        description: "Full paid time off tracking with balances, caps, and leave type management."
+        sub_features:
+          - "Define leave types (vacation, sick, personal, etc.)"
+          - "Set PTO caps per leave type"
+          - "Track PTO balances per employee"
+          - "Approve requests based on remaining allowances"
+          - "Accrual tracking"
+
+  # ---------------------------------------------------------------------------
+  # 8. TASK MANAGEMENT
+  # ---------------------------------------------------------------------------
+  task_management:
+    category: "Task Management"
+    tier_availability: "Free"
+    features:
+
+      - name: "Task Templates"
+        tier: "Free"
+        description: "Create reusable task templates for recurring work items."
+        sub_features:
+          - "Create named task templates"
+          - "Include checklists with subtasks"
+          - "Reuse templates across shifts"
+          - "Break repetitive work into repeatable actions"
+
+      - name: "Shift Tasks"
+        tier: "Free"
+        description: "Assign specific tasks to shifts or employees for each work period."
+        sub_features:
+          - "Assign tasks to specific shifts"
+          - "Assign tasks to specific employees"
+          - "Checklist/subtask support"
+          - "Task completion tracking"
+          - "Task reminders per shift"
+          - "View what got done and what didn't"
+        user_roles:
+          manager: "Create and assign tasks"
+          employee: "View and complete assigned tasks from mobile"
+
+  # ---------------------------------------------------------------------------
+  # 9. EMPLOYEE DOCUMENT MANAGEMENT
+  # ---------------------------------------------------------------------------
+  employee_documents:
+    category: "Employee Document Management"
+    tier_availability: "Premium+"
+    features:
+
+      - name: "Document Storage"
+        tier: "Premium"
+        description: "Store employee documents (licenses, contracts, certifications) within employee profiles."
+        sub_features:
+          - "Unlimited document storage"
+          - "Attach documents to employee profiles"
+          - "Support for licenses, contracts, certifications, etc."
+          - "Digital personnel files"
+
+      - name: "Document Expiration Alerts"
+        tier: "Premium"
+        description: "Set expiration dates on documents and receive alerts before they expire."
+        sub_features:
+          - "Set expiration dates on any document"
+          - "Automated renewal reminders"
+          - "Avoid compliance issues from expired documents"
+        automation: "Proactive alerts before document expiration"
+
+      - name: "Document Permissions"
+        tier: "Premium"
+        description: "Control who can view sensitive employee documents."
+        sub_features:
+          - "Set view permissions per document"
+          - "Role-based access control"
+          - "Protect sensitive information"
+
+  # ---------------------------------------------------------------------------
+  # 10. PAYROLL MANAGEMENT
+  # ---------------------------------------------------------------------------
+  payroll:
+    category: "Payroll Management"
+    tier_availability: "Premium+"
+    features:
+
+      - name: "Payroll Sync/Export"
+        tier: "Premium"
+        description: "Export timesheets and payroll data to external payroll processors."
+        sub_features:
+          - "One-click timesheet export"
+          - "Sync employees, roles, wages, locations"
+          - "Direct integration with Toast Payroll"
+          - "Direct integration with Gusto"
+          - "CSV export for other processors"
+        integration_points:
+          - "Toast Payroll"
+          - "Gusto"
+          - "Generic CSV export"
+
+      - name: "Custom Pay Periods"
+        tier: "Premium"
+        description: "Configure timesheet reporting to match business pay period frequency."
+        sub_features:
+          - "Weekly pay periods"
+          - "Bi-weekly pay periods"
+          - "Monthly pay periods"
+          - "Custom period configuration"
+
+  # ---------------------------------------------------------------------------
+  # 11. MOBILE APP
+  # ---------------------------------------------------------------------------
+  mobile:
+    category: "Mobile Application"
+    platforms:
+      - "iOS (App Store, 4.7/5 stars, 21K+ ratings)"
+      - "Android (Google Play, 4.8/5 stars, 2.1K+ reviews)"
+    features:
+      - name: "Mobile Schedule Access"
+        description: "View and manage schedules from anywhere"
+      - name: "Mobile Time Clock"
+        description: "Clock in/out from phone with GPS verification"
+      - name: "Push Notifications"
+        description: "Receive schedule updates, shift reminders, messages, and alerts"
+      - name: "Shift Swap Requests"
+        description: "Initiate and respond to shift swap requests"
+      - name: "Time-Off Requests"
+        description: "Submit and manage time-off requests"
+      - name: "Task Management"
+        description: "View and complete assigned tasks and checklists"
+      - name: "Messaging"
+        description: "Private and group messaging with images, GIFs, emojis"
+      - name: "Newsfeed"
+        description: "View company news and announcements"
+      - name: "Available Shifts"
+        description: "Browse and apply for open shifts"
+      - name: "Document Access"
+        description: "Access relevant job documents"
+      - name: "Schedule Management (Manager)"
+        description: "Create and edit schedules from mobile device"
+      - name: "Timesheet Approval (Manager)"
+        description: "Review and approve timesheets on the go"
+
+  # ---------------------------------------------------------------------------
+  # 12. INTEGRATIONS
+  # ---------------------------------------------------------------------------
+  integrations:
+    category: "Integrations"
+    partners:
+
+      - name: "Toast"
+        type: "POS + Payroll"
+        capabilities:
+          - "Sync employee data between Toast and Sling"
+          - "Compare Toast POS sales data to Sling labor costs"
+          - "Export timesheets directly to Toast Payroll"
+          - "Sync employees, positions, locations, wages"
+
+      - name: "Square"
+        type: "POS"
+        capabilities:
+          - "Sync employees, positions, locations"
+          - "Send timecards from Square to timesheets on Sling"
+          - "Compare scheduled vs actual labor spend"
+
+      - name: "Gusto"
+        type: "Payroll"
+        capabilities:
+          - "Import employee information from Gusto to Sling"
+          - "Export and upload payroll data to Gusto"
+
+      - name: "Shopify"
+        type: "E-commerce/POS"
+        capabilities:
+          - "Employee and sales data sync"
+
+      - name: "Harbortouch"
+        type: "POS"
+        capabilities:
+          - "Sync employee data (names, positions, locations, wages)"
+          - "Compare timecards with work hours"
+
+      - name: "Restaurant Manager"
+        type: "POS"
+        capabilities:
+          - "Sync employees, positions, locations, sales data"
+          - "Send timecards and compare labor costs"
+
+      - name: "POSiTouch"
+        type: "POS"
+        capabilities:
+          - "Sync employee information, timesheets, sales data"
+          - "Analyze projected vs actual labor costs"
+          - "View labor as percent of actual sales"
+
+    additional:
+      - "Calendar sync (Google Calendar, Apple Calendar, Outlook)"
+      - "Public API available at api.getsling.com"
+
+  # ---------------------------------------------------------------------------
+  # 13. LABOR COMPLIANCE
+  # ---------------------------------------------------------------------------
+  labor_compliance:
+    category: "Labor Compliance"
+    features:
+      - name: "Break Law Compliance"
+        description: "Tools to help meet employee break law requirements"
+        sub_features:
+          - "Configure mandatory breaks per shift length"
+          - "Automated break scheduling"
+          - "Break attestation (employee confirms break taken/missed)"
+          - "Premium pay for missed breaks"
+      - name: "Overtime Compliance"
+        description: "Track overtime against labor law thresholds"
+        sub_features:
+          - "Configurable overtime rules"
+          - "Real-time overtime alerts"
+          - "Overtime cost calculations"
+      - name: "Certification Tracking"
+        description: "Track employee certifications and licenses with expiration alerts"
+      - name: "Clopening Prevention"
+        description: "Prevent insufficient rest periods between shifts"
+
+# =============================================================================
+# SECTION 2: PRICING TIERS
+# =============================================================================
+
+pricing_tiers:
+  billing_options:
+    - "Monthly billing"
+    - "Annual billing (save 15%)"
+  free_trial: "15-day free trial on all paid plans"
+  user_limit_note: "Free plan limited to 30 users"
+
+  free:
+    price: "$0"
+    name: "Free"
+    tagline: "Unlock your team's potential with easy-to-use scheduling and communication features"
+    key_features:
+      - "Shift scheduling (drag-and-drop)"
+      - "Time-off requests"
+      - "Available shifts / shift offers"
+      - "News sharing"
+      - "Long-term scheduling"
+      - "Private messaging"
+      - "Shift templates"
+      - "Schedule templates"
+      - "Shift alarms"
+      - "Shift swaps"
+      - "Unavailability"
+      - "Day parts"
+      - "Tags"
+      - "Mandatory breaks"
+      - "Announcements"
+      - "Multi-location support"
+      - "Task templates"
+      - "Shift tasks"
+      - "Mobile apps (iOS + Android)"
+      - "Support"
+
+  premium:
+    price_monthly: "$2.00/user/month"
+    price_annual: "$1.70/user/month"
+    name: "Premium"
+    tagline: "Track employee hours, and optimize the cost of labor as you schedule"
+    key_features_added:
+      - "Mobile time tracking"
+      - "Labor cost management"
+      - "Overtime tracking"
+      - "Private AND group messaging"
+      - "Calendar synchronization"
+      - "Timesheets"
+      - "Timesheet history"
+      - "Timesheet approvals"
+      - "Early clock-in prevention"
+      - "Auto clock-out"
+      - "Geofencing"
+      - "Budgeting"
+      - "Clopening prevention"
+      - "Holiday pay"
+      - "BCC messages"
+      - "Employee documents"
+      - "Salary support"
+      - "Labor vs revenue tracking"
+
+  business:
+    price_monthly: "$4.00/user/month"
+    price_annual: "$3.40/user/month"
+    name: "Business"
+    tagline: "Understand your labor data, pull reports for payroll, and run your business efficiently"
+    recommended: true
+    key_features_added:
+      - "Kiosk time tracking"
+      - "Reports (payroll, labor, sales, attendance)"
+      - "No-show tracking"
+      - "Sick call-out tracking"
+      - "Late arrival tracking"
+      - "PTO management (balances, caps, leave types)"
+      - "Break attestation"
+      - "Premium pay"
+      - "Newsfeed restrictions"
+      - "Attendance reports"
+
+  all_plans_include:
+    - "Core shift scheduling"
+    - "News sharing"
+    - "Announcements"
+    - "Time-off request management"
+    - "Mobile apps (iOS + Android)"
+    - "Customer support"
+
+  fair_billing_policy: "You only pay for active users. If a team member leaves or is deactivated, the account is prorated for the unused spot."
+
+# =============================================================================
+# SECTION 3: COMPETITOR ANALYSIS
+# =============================================================================
+
+competitor_analysis:
+
+  when_i_work:
+    name: "When I Work"
+    url: "https://www.wheniwork.com/features"
+    tagline: "Staff scheduling made simple for shift-based teams"
+    claimed_stats:
+      - "1 in 10 employees have used When I Work"
+      - "200,000+ workplaces worldwide"
+      - "Save up to 15 hours per week scheduling"
+      - "20% decrease in labor costs"
+      - "8x time saved scheduling"
+      - "3x reduction in employee no-shows"
+
+    unique_features_vs_sling:
+      - name: "Auto Scheduling"
+        description: "One-click shift assignment that fills shifts based on employee availability and qualifications automatically"
+        sling_equivalent: "Auto-assigning (more limited)"
+
+      - name: "Labor Forecasting"
+        description: "Real-time data showing scheduled vs budgeted hours for smarter planning"
+        sling_equivalent: "Budgeting (less advanced)"
+
+      - name: "OpenShifts"
+        description: "Employees can pick up available shifts instantly with manager approval"
+        sling_equivalent: "Available Shifts (similar)"
+
+      - name: "Overtime Alerts During Scheduling"
+        description: "Proactive warnings while building schedule and during the week if someone approaches overtime"
+        sling_equivalent: "Overtime tracking (similar)"
+
+      - name: "Employee Engagement Tools"
+        description: "Dedicated employee engagement features"
+        sling_equivalent: "None"
+
+      - name: "Employee Retention Tools"
+        description: "Dedicated tools for improving employee retention"
+        sling_equivalent: "None"
+
+    shared_features:
+      - "Schedule templates"
+      - "Task lists"
+      - "Multi-location scheduling"
+      - "Shift trades/swaps"
+      - "Time-off requests"
+      - "Mobile apps (iOS + Android)"
+      - "Time clock/attendance tracking"
+      - "Team messaging"
+      - "Integrations (payroll, POS)"
+
+  deputy:
+    name: "Deputy"
+    url: "https://www.deputy.com/features"
+    tagline: "Run efficient teams without the hours of admin"
+    claimed_stats:
+      - "385,000+ businesses use Deputy"
+      - "ROI at 2x the speed of industry average"
+      - "Up to $214k annual cost savings (for 250 employees)"
+      - "10.4x return on investment"
+
+    unique_features_vs_sling:
+      - name: "Demand Forecasting"
+        description: "Predict staffing requirements based on trends in sales, delivery orders, appointments, and other demand signals. AI-driven demand planning."
+        sling_equivalent: "None - significant gap"
+
+      - name: "AI Auto Scheduling"
+        description: "One-click AI-generated schedules that meet budget, break, training, and hours requirements"
+        sling_equivalent: "Auto-assigning (much more limited)"
+
+      - name: "Performance Management"
+        description: "Track performance ratings and feedback, celebrate high-achievers, identify staff needing guidance or training"
+        sling_equivalent: "None"
+
+      - name: "Employee Engagement (Shift Pulse™)"
+        description: "Employees provide feedback at end of each shift for real-time engagement monitoring"
+        sling_equivalent: "None"
+
+      - name: "Active Attestation"
+        description: "Automatically request attestation if staff clock in late, work unscheduled time, miss breaks, or leave early"
+        sling_equivalent: "Break attestation only (more limited)"
+
+      - name: "Fair Workweek Compliance"
+        description: "Dedicated tools for managing fair workweek rules and reducing penalty risk"
+        sling_equivalent: "Basic clopening prevention only"
+
+      - name: "Pay Rate Builder"
+        description: "Library of labor laws with ability to automate allowances, add shift differentials, and build custom pay rates"
+        sling_equivalent: "Basic wage assignment only"
+
+      - name: "Health & Safety Screening"
+        description: "Screen employees for symptoms, contact tracing for illness outbreaks"
+        sling_equivalent: "None"
+
+      - name: "Premium Pay Requirements"
+        description: "Automatic pay calculations for overtime, split shifts, missed breaks, and holiday premiums"
+        sling_equivalent: "Basic holiday pay + premium pay (less automated)"
+
+      - name: "ROI Calculator"
+        description: "Interactive calculator showing potential cost savings based on business inputs"
+        sling_equivalent: "None"
+
+    shared_features:
+      - "Employee scheduling (drag-and-drop)"
+      - "Shift swapping"
+      - "Leave/availability management"
+      - "Time clock app"
+      - "Attendance tracking"
+      - "Communication/newsfeed"
+      - "Reporting"
+      - "Payroll & POS integrations"
+      - "Break compliance"
+      - "Overtime management"
+      - "Tasking"
+      - "Mobile app"
+      - "Multi-location support"
+
+  seven_shifts:
+    name: "7shifts"
+    url: "https://7shifts.com/features/"
+    status: "Page returned 404 - unable to scrape"
+    note: "7shifts is a major competitor focused specifically on restaurants. Feature page may have moved."
+
+# =============================================================================
+# SECTION 4: COMPETITOR UNIQUE FEATURES (SLING GAPS)
+# =============================================================================
+
+competitor_unique_features_sling_lacks:
+  critical_gaps:
+    - feature: "Demand Forecasting / AI Staffing"
+      competitor: "Deputy"
+      impact: "High - predictive scheduling based on sales/demand data is a major differentiator"
+      description: "Predict staffing needs based on historical sales, delivery orders, appointments. Prevents overstaffing and understaffing."
+
+    - feature: "AI-Powered Auto Scheduling"
+      competitor: "Deputy, When I Work"
+      impact: "High - reduces schedule creation from minutes to seconds"
+      description: "One-click generation of complete schedules that consider availability, qualifications, budget, breaks, and hours fairness."
+
+    - feature: "Labor Forecasting"
+      competitor: "When I Work"
+      impact: "High - allows proactive cost management"
+      description: "Real-time data showing scheduled vs budgeted hours for smarter forward-looking planning."
+
+  moderate_gaps:
+    - feature: "Performance Management"
+      competitor: "Deputy"
+      impact: "Medium - improves employee development and retention"
+      description: "Track performance ratings, provide feedback, celebrate achievements, identify coaching needs."
+
+    - feature: "Employee Engagement Surveys (Shift Pulse)"
+      competitor: "Deputy"
+      impact: "Medium - provides real-time morale data"
+      description: "End-of-shift pulse surveys to monitor team sentiment and engagement."
+
+    - feature: "Fair Workweek Compliance"
+      competitor: "Deputy"
+      impact: "Medium - important for businesses in jurisdictions with predictive scheduling laws"
+      description: "Dedicated tools for managing fair workweek legislation requirements."
+
+    - feature: "Pay Rate Builder"
+      competitor: "Deputy"
+      impact: "Medium - reduces compliance risk for complex pay scenarios"
+      description: "Library of labor laws with ability to build custom pay rate rules and shift differentials."
+
+    - feature: "Active Attestation (comprehensive)"
+      competitor: "Deputy"
+      impact: "Medium - Sling only has break attestation, Deputy covers late clock-in, unscheduled time, etc."
+
+  minor_gaps:
+    - feature: "Health & Safety Screening"
+      competitor: "Deputy"
+      impact: "Low - post-COVID feature, declining in importance"
+
+    - feature: "Employee Retention Tools"
+      competitor: "When I Work"
+      impact: "Low - general concept, unclear specific features"
+
+    - feature: "ROI Calculator"
+      competitor: "Deputy"
+      impact: "Low - sales/marketing tool mostly"
+
+# =============================================================================
+# SECTION 5: UI/UX PATTERNS
+# =============================================================================
+
+ui_ux_patterns:
+  scheduling_interface:
+    - pattern: "Calendar Grid View"
+      description: "Employees as rows, days as columns, shifts as colored blocks"
+    - pattern: "Drag and Drop"
+      description: "Move shifts between employees and time slots by dragging"
+    - pattern: "Click to Create"
+      description: "Click empty cell to create a new shift"
+    - pattern: "Template Reuse"
+      description: "Save and reapply common shift/schedule patterns"
+    - pattern: "Visual Conflict Indicators"
+      description: "Real-time colored warnings for overlaps, overtime, budget issues"
+    - pattern: "Filter Controls"
+      description: "Filter by location, position, employee, day part, tags"
+    - pattern: "Availability Overlay"
+      description: "See employee availability while scheduling"
+
+  communication_interface:
+    - pattern: "Chat-Style Messaging"
+      description: "Private and group messaging with familiar chat UX"
+    - pattern: "Newsfeed/Social Feed"
+      description: "Scrollable feed of company news with comments"
+    - pattern: "Pinned Announcements"
+      description: "Important announcements pinned to top of feed"
+
+  time_tracking_interface:
+    - pattern: "One-Tap Clock In/Out"
+      description: "Single button for clocking in/out on mobile"
+    - pattern: "Kiosk Mode"
+      description: "Dedicated tablet/device interface for shared clock-in station"
+    - pattern: "GPS Map View"
+      description: "Map showing geofence boundary and employee location"
+    - pattern: "Timesheet Table"
+      description: "Tabular view of hours with edit/approve controls"
+
+  navigation:
+    - pattern: "Cross-Platform Consistency"
+      description: "Same features available on Web, iOS, and Android"
+    - pattern: "Role-Based Views"
+      description: "Different dashboard views for admin, manager, employee"
+    - pattern: "Notification Center"
+      description: "Centralized notifications for all alerts and updates"
+
+  design_principles:
+    - "Simplicity first - minimize clicks to complete tasks"
+    - "Mobile-first design for on-the-go management"
+    - "Real-time updates across all connected devices"
+    - "Visual feedback for conflicts and warnings"
+    - "Self-service empowerment for employees"
+
+# =============================================================================
+# SECTION 6: INDUSTRY VERTICALS SERVED
+# =============================================================================
+
+industries_served:
+  - "Food & Beverage / Restaurants"
+  - "Retail"
+  - "Hospitality / Hotels / Lodging"
+  - "Healthcare"
+  - "Events & Entertainment"
+  - "Call Centers"
+  - "Education"
+  - "Nonprofits"
+  - "Emergency Services"
+  - "Caregiving"
+  - "Transportation"
+  - "Remote Work"
+  - "Health & Fitness"
+  - "Construction & Labor"
+  - "Cleaning Services"
+  - "Banking & Finance"
+  - "Help Desk"
+  - "Professional Trades"
+  - "Manufacturing & Logistics"
+
+# =============================================================================
+# SECTION 7: PLATFORM & TECHNICAL
+# =============================================================================
+
+platform_technical:
+  web_app: true
+  ios_app: true
+  android_app: true
+  api: "Public API at api.getsling.com"
+  security:
+    - "GDPR compliant"
+    - "Security FAQ available"
+    - "Toast partnership (owned by Toast)"
+  authentication:
+    - "Email/password"
+    - "Google Sign-In"
+  access_levels:
+    - "Admin (full access)"
+    - "Manager (location/team-scoped access)"
+    - "Employee (self-service access)"
+  owned_by: "Toast (restaurant technology company)"
+
+# =============================================================================
+# SECTION 8: NOTIFICATION / ALERT TYPES
+# =============================================================================
+
+notification_types:
+  push_notifications:
+    - "New schedule published"
+    - "Schedule changes/updates"
+    - "Upcoming shift reminder"
+    - "Shift swap request"
+    - "Time-off request status"
+    - "New message (private)"
+    - "New message (group)"
+    - "New announcement"
+    - "Newsfeed post"
+    - "Clock-in/out reminder"
+    - "Break reminder (time to take break)"
+    - "Break ending reminder"
+    - "Late arrival alert (to manager)"
+    - "No-show alert (to manager)"
+    - "Overtime threshold approaching"
+    - "Budget exceeded"
+    - "Document expiration alert"
+    - "Available shift posted"
+    - "Task assignment notification"
+  sms_notifications:
+    - "SMS shift alarms (Premium+)"
+  in_app_notifications:
+    - "All push notification types also appear in-app"
+    - "Conflict warnings during scheduling"
+    - "Budget warnings during scheduling"
+
+# =============================================================================
+# SECTION 9: AUTOMATION CAPABILITIES
+# =============================================================================
+
+automation_capabilities:
+  scheduling_automation:
+    - "Schedule template replication to future weeks"
+    - "Auto-assigning employees to available shifts (Business)"
+    - "Conflict detection during scheduling"
+    - "Overtime threshold alerts during scheduling"
+    - "Budget limit enforcement during scheduling"
+    - "Availability checking during shift assignment"
+  time_tracking_automation:
+    - "Early clock-in prevention"
+    - "Auto clock-out for forgotten clock-outs"
+    - "Geofencing verification at clock-in/out"
+    - "GPS location logging"
+  break_automation:
+    - "Automated break insertion based on shift rules"
+    - "Break start/end reminders"
+    - "Break attestation prompts"
+  notification_automation:
+    - "Shift reminder notifications"
+    - "Late arrival notifications"
+    - "No-show detection notifications"
+    - "Schedule publish notifications"
+    - "Document expiration reminders"
+  payroll_automation:
+    - "Automatic timesheet generation from clock data"
+    - "One-click payroll export"
+    - "Overtime calculation"
+    - "Holiday pay calculation"
+
+# =============================================================================
+# SECTION 10: KEY INSIGHTS FOR SRS
+# =============================================================================
+
+key_insights:
+  - insight: "Freemium model is core to Sling's strategy"
+    detail: "Core scheduling is free to drive adoption, monetization via time tracking (Premium) and reporting (Business). This is a proven strategy for SMB workforce tools."
+
+  - insight: "Communication is deeply integrated, not bolted on"
+    detail: "Private messaging, group chat, newsfeed, and announcements are all built into the same platform as scheduling. This creates a 'hub' effect where employees check Sling for everything."
+
+  - insight: "Self-service for employees reduces manager workload"
+    detail: "Shift swaps, available shift claims, time-off requests, availability setting, and task management are all employee-driven, reducing manager administrative burden."
+
+  - insight: "Real-time conflict prevention is a key differentiator"
+    detail: "Instead of letting errors happen and fixing them, Sling prevents double-bookings, overtime, and budget overruns during the scheduling process itself."
+
+  - insight: "POS integration is critical for restaurant/retail verticals"
+    detail: "The ability to compare labor costs against actual sales revenue is a major value prop. Integration with Toast, Square, and other POS systems enables this."
+
+  - insight: "Mobile-first is essential"
+    detail: "Employees interact with the system primarily via mobile. High app store ratings (4.7+) and full feature parity on mobile are critical."
+
+  - insight: "Compliance is becoming a bigger differentiator"
+    detail: "Deputy is investing heavily in compliance (fair workweek, break laws, attestation, pay rate builder). This is an area where Sling could improve."
+
+  - insight: "AI/ML features are the next frontier"
+    detail: "Both Deputy (demand forecasting, AI scheduling) and When I Work (auto scheduling) are investing in AI. Sling's auto-assign is basic by comparison."
+
+  - insight: "Multi-location support is table stakes"
+    detail: "All three competitors support multi-location scheduling. Any new system must support this from day one."
+
+  - insight: "Employee engagement is an emerging category"
+    detail: "Deputy's Shift Pulse (end-of-shift feedback) and When I Work's engagement tools represent a new category that Sling hasn't entered."
+
+# =============================================================================
+# SECTION 11: OPEN QUESTIONS
+# =============================================================================
+
+open_questions:
+  - question: "What is Sling's API surface area?"
+    context: "api.getsling.com exists but no documentation was scraped. Understanding the API is critical for integration architecture."
+
+  - question: "What specific reports are available in the Business tier?"
+    context: "The reporting page returned 404. We know payroll, labor, sales, and attendance reports exist but specific report formats/fields are unknown."
+
+  - question: "What are 7shifts' unique features?"
+    context: "7shifts feature page returned 404. As a major restaurant-focused competitor, their features could reveal additional gaps."
+
+  - question: "How does Sling handle multi-role employees?"
+    context: "Some employees hold multiple positions (e.g., server and bartender). It's unclear how Sling handles wage differentiation per role."
+
+  - question: "What are the specific geofencing configuration options?"
+    context: "We know GPS and IP address recognition exist, but specific radius options, accuracy requirements, etc. are unclear."
+
+  - question: "How does the auto-assign algorithm work?"
+    context: "Business tier includes auto-assigning but the logic (fairness, preference weighting, skill matching) is not documented on the marketing site."
+
+  - question: "What notification delivery channels are configurable per user?"
+    context: "Push, SMS, and in-app exist but it's unclear if users can configure their notification preferences granularly."
+
+gaps:
+  - area: "API Documentation"
+    description: "Could not access api.getsling.com documentation to understand available endpoints"
+    impact: "Affects integration architecture planning"
+
+  - area: "Reporting Detail"
+    description: "No dedicated reporting page; report types are listed but specific fields/formats are unknown"
+    impact: "Affects reporting module requirements"
+
+  - area: "7shifts Competitor"
+    description: "Could not access 7shifts features page"
+    impact: "Missing competitor data for restaurant-focused scheduling, though the other two competitors were well-covered"
+
+  - area: "Admin Settings Detail"
+    description: "Backend configuration options (organization setup, permission granularity, etc.) are not visible from marketing pages"
+    impact: "Affects admin/settings module requirements"
+
+  - area: "Onboarding/Employee Invite Flow"
+    description: "How employees join and are invited to the platform is not documented on feature pages"
+    impact: "Affects user management module requirements"
