@@ -1,0 +1,614 @@
+plan_id: sched-2026-003
+objective: |
+  Update all documentation to reflect real auth architecture (pizzasys as auth service, scheduling as consumer service) and remove all biometric references.
+created_at: "2026-03-23"
+created_by: "gem-planner"
+status: pending_approval
+research_confidence: high
+
+tldr: |
+  5-task plan across 3 waves to correct auth architecture in ALL documentation. Currently every doc claims auth is
+  "self-contained" via Laravel Sanctum with no external dependency — this is wrong. The real architecture uses pizzasys
+  (RnD-Experts-Team/pizzasys) as the central auth service and the scheduling system is a consumer service following the
+  sensors-app pattern (AuthTokenStoreScopeMiddleware validates tokens against pizzasys POST /api/v1/auth/token/verify).
+  Additionally, all biometric references (local_auth, Face ID, fingerprint) are removed per user directive.
+  Wave 1: SRS (foundation). Wave 2: backend-scope + integration-architecture (parallel). Wave 3: frontend-scope + mobile-scope (parallel).
+
+open_questions:
+  - "Should the frontend use Sanctum SPA cookie auth against pizzasys directly, or use Bearer tokens like mobile? (Plan assumes Bearer token via pizzasys login endpoint for both, with scheduling backend using AuthTokenStoreScopeMiddleware)"
+  - "Does the frontend redirect to a pizzasys-hosted login page, or does it render its own login form that POSTs to the pizzasys /auth/login API? (Plan assumes frontend renders its own form that calls pizzasys API directly)"
+  - "Kiosk mode PIN auth in mobile: is PIN validated locally or against pizzasys? (Plan assumes PIN is validated against scheduling backend which delegates to pizzasys)"
+
+pre_mortem:
+  overall_risk_level: low
+  critical_failure_modes:
+    - scenario: "Auth changes in SRS conflict with downstream scope docs if SRS task completes but scope docs reference old SRS content"
+      likelihood: low
+      impact: medium
+      mitigation: |
+        Wave ordering ensures SRS is updated first. Each downstream task references specific SRS sections by ID.
+        Contracts define exact interface between SRS and scope docs.
+    - scenario: "Incomplete biometric removal — stray references in mobile-scope traceability matrix or platform sections"
+      likelihood: medium
+      impact: low
+      mitigation: |
+        Task acceptance criteria include grep verification for biometric/fingerprint/Face ID/local_auth terms.
+        Mobile task explicitly lists every known biometric reference location (lines 87, 201-202, 218, 230, 574, 1278, 1292, 1477).
+    - scenario: "Over-editing — accidentally removing legitimate Sanctum references that are still valid for token storage/handling"
+      likelihood: low
+      impact: medium
+      mitigation: |
+        Tasks distinguish between what to REMOVE (self-contained auth claims, local login endpoints) and what to KEEP
+        (Sanctum token format for storage, Bearer header pattern, flutter_secure_storage for token persistence).
+  assumptions:
+    - "pizzasys is the authoritative auth service — scheduling never manages users, passwords, or sessions directly"
+    - "The sensors-app AuthTokenStoreScopeMiddleware pattern is the correct integration model for scheduling"
+    - "Frontend and mobile both obtain tokens by calling pizzasys /auth/login directly (not through scheduling backend)"
+    - "The scheduling backend only validates tokens via AuthTokenStoreScopeMiddleware calling pizzasys /auth/token-verify"
+    - "Spatie roles/permissions are managed in pizzasys and returned in the token-verify response — scheduling reads them, does not manage them"
+    - "Biometric authentication is entirely out of scope — no local_auth, Face ID, or fingerprint anywhere"
+    - "RBAC enforcement still happens in the scheduling service via policies, but role/permission data comes from pizzasys"
+
+implementation_specification:
+  code_structure: |
+    No code — documentation edits only. All 5 existing docs are updated in-place.
+    Auth narrative changes from "self-contained Sanctum" to "consumer service delegating to pizzasys via AuthTokenStoreScopeMiddleware".
+    Biometric references are deleted (not replaced).
+  affected_areas:
+    - "docs/srs/scheduling-srs.md — Sections 1.2 (scope), 7.1, 10.1 (A2, A3), 10.2 (C5), 10.3 (Q1)"
+    - "docs/scope/backend-scope.md — Sections 1.1, 2.1, 2.2, 2.3"
+    - "docs/scope/integration-architecture.md — Sections 1.1 (diagram), 1.2 (summary table), 2.x (entire auth section)"
+    - "docs/scope/frontend-scope.md — Sections 1.1, 3.x (auth pages/flow)"
+    - "docs/scope/mobile-scope.md — Section 2 (tech stack), 4.x (auth flow), 6.3 (kiosk), 12.1, 12.2, 17 (traceability)"
+  component_details:
+    - component: "Auth Architecture Narrative"
+      responsibility: |
+        Replace all "self-contained Sanctum" claims with the real architecture:
+        pizzasys = auth service, scheduling = consumer service, AuthTokenStoreScopeMiddleware validates tokens.
+      interfaces:
+        - "SRS Section 7.1 defines the auth integration contract"
+        - "Backend scope Section 2 defines the middleware implementation"
+        - "Integration architecture Section 2 defines the sequence diagrams and system context"
+    - component: "Biometric Removal"
+      responsibility: |
+        Remove all biometric/fingerprint/Face ID/local_auth references from mobile-scope.
+        Remove Biometrics row from tech stack table. Remove biometric login flow. Remove platform-specific biometric rows.
+      interfaces:
+        - "Mobile scope Section 2 (tech stack), 4 (auth flow), 12 (platform), 17 (traceability)"
+  dependencies:
+    - component: "backend-scope auth section"
+      relationship: "Depends on SRS Section 7.1 for auth integration requirements"
+    - component: "integration-architecture auth section"
+      relationship: "Depends on SRS Section 7.1 for auth requirements; co-references backend-scope Section 2"
+    - component: "frontend-scope auth section"
+      relationship: "Depends on SRS and integration-architecture for auth flow"
+    - component: "mobile-scope auth section"
+      relationship: "Depends on SRS and backend-scope for auth flow and API contracts"
+  integration_points:
+    - "SRS Section 7.1 auth contract → all 4 scope docs"
+    - "Backend scope AuthTokenStoreScopeMiddleware → integration-architecture sequence diagrams"
+    - "pizzasys /auth/login endpoint → frontend-scope and mobile-scope login flows"
+    - "pizzasys /auth/token-verify → backend-scope middleware and integration-architecture"
+
+contracts:
+  - from_task: "task-update-srs"
+    to_task: "task-update-backend-scope"
+    interface: "Updated Section 7.1 auth integration requirements table defining pizzasys as auth service"
+    format: "Markdown table with Aspect/Specification columns defining auth mechanism, token flow, role source"
+
+  - from_task: "task-update-srs"
+    to_task: "task-update-integration-arch"
+    interface: "Updated Section 7.1 auth requirements and updated assumptions A2/A3/C5"
+    format: "Markdown sections with requirement IDs and constraint definitions"
+
+  - from_task: "task-update-srs"
+    to_task: "task-update-frontend-scope"
+    interface: "Updated auth architecture description in SRS Section 1.2 and 7.1"
+    format: "Narrative text defining that auth is via pizzasys, not self-contained"
+
+  - from_task: "task-update-srs"
+    to_task: "task-update-mobile-scope"
+    interface: "Updated auth architecture description and removal of biometric assumptions"
+    format: "Narrative text and updated assumptions table"
+
+tasks:
+  # ===========================================================================
+  # WAVE 1: Foundation — SRS (source of truth)
+  # ===========================================================================
+  - id: "task-update-srs"
+    title: "Update SRS — Auth Architecture and Remove Biometric Assumptions"
+    description: |
+      Update the master SRS document to reflect the real auth architecture where pizzasys is the central
+      auth service and the scheduling system is a consumer service (like sensors-app).
+
+      CHANGES REQUIRED:
+
+      1. Section 1.2 Scope (line ~67):
+         REMOVE: "Includes **built-in authentication** via Laravel Sanctum (API tokens + SPA session auth)"
+         REPLACE WITH: "Delegates authentication to **pizzasys** (central auth service) — the scheduling service validates
+         tokens via AuthTokenStoreScopeMiddleware following the sensors-app consumer pattern"
+
+      2. Section 1.3 Definitions (line ~92 area):
+         UPDATE JWT definition: remove "Sanctum uses token-based auth for API and session-based for SPA"
+         REPLACE WITH: "Sanctum personal access tokens issued by pizzasys; validated by scheduling service via token introspection"
+         ADD new terms:
+         - **pizzasys** — Central authentication and authorization service managing users, roles, permissions, and tokens
+         - **AuthTokenStoreScopeMiddleware** — Middleware pattern (from sensors-app) that validates Bearer tokens against pizzasys
+         - **Token Introspection** — Process of verifying a token's validity by calling pizzasys /api/v1/auth/token/verify
+
+      3. Section 7.1 Authentication (lines ~1744-1756):
+         REPLACE entire table. New content should specify:
+         - Mechanism: Token introspection via pizzasys (not self-contained Sanctum)
+         - API Authentication: Bearer tokens issued by pizzasys /auth/login; validated by scheduling via AuthTokenStoreScopeMiddleware
+         - SPA Authentication: Frontend calls pizzasys /auth/login directly to obtain token; scheduling backend validates via middleware
+         - Token Management: Tokens managed by pizzasys (creation, revocation, expiry: 3-day default)
+         - Role Management: Roles and permissions managed in pizzasys (Spatie); returned in token-verify response; enforced locally via policies
+         - User Provisioning: Users created in pizzasys; synced to scheduling via NATS employee events
+         - Service-to-Service: ServiceClient tokens in pizzasys for scheduling→pizzasys calls
+         - Store Scoping: Multi-tenant store-based role scoping managed in pizzasys
+
+      4. Section 10.1 Assumptions:
+         A2 CHANGE FROM: "Authentication is handled by Laravel Sanctum built into the scheduling service"
+         A2 CHANGE TO: "Authentication is handled by pizzasys (central auth service); scheduling validates tokens via AuthTokenStoreScopeMiddleware"
+         A3 CHANGE FROM: "The application handles user registration, password management, and session lifecycle directly"
+         A3 CHANGE TO: "User registration, password management, and session lifecycle are managed by pizzasys; scheduling is a consumer service"
+
+      5. Section 10.2 Constraints:
+         C5 CHANGE FROM: "Authentication is built into the scheduling service via Laravel Sanctum — no external auth dependency"
+         C5 CHANGE TO: "Authentication is delegated to pizzasys (external auth service) — the scheduling service must NOT manage users, passwords, or tokens directly"
+
+      6. Section 10.3 Open Questions:
+         Q1 CHANGE FROM: "Laravel Sanctum configuration: token expiry defaults, SPA session lifetime, rate limiting for login attempts?"
+         Q1 CHANGE TO: "pizzasys integration: service client token rotation policy, token-verify cache TTL tuning, fallback behavior if pizzasys is unreachable?"
+    wave: 1
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies: []
+    context_files:
+      - "docs/srs/scheduling-srs.md": "Master SRS — lines 67, 92, 1742-1756, 2007-2050"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 80
+    focus_area: "Auth architecture correction in SRS"
+    verification:
+      - "grep -i 'self-contained\\|built-in auth' docs/srs/scheduling-srs.md returns 0 matches"
+      - "grep -i 'pizzasys' docs/srs/scheduling-srs.md returns matches in sections 1.2, 1.3, 7.1, 10.1, 10.2, 10.3"
+      - "grep -i 'AuthTokenStoreScopeMiddleware' docs/srs/scheduling-srs.md returns matches"
+      - "No biometric references exist in the SRS (there were none to begin with)"
+    acceptance_criteria:
+      - "Section 1.2 describes scheduling as a consumer service delegating auth to pizzasys"
+      - "Section 1.3 includes definitions for pizzasys, AuthTokenStoreScopeMiddleware, Token Introspection"
+      - "Section 7.1 table describes token introspection pattern, not self-contained Sanctum"
+      - "A2 references pizzasys as auth provider"
+      - "A3 states user management is in pizzasys"
+      - "C5 states auth is delegated to pizzasys with explicit prohibition on local user management"
+      - "Q1 asks about pizzasys integration concerns, not Sanctum config"
+    failure_modes:
+      - scenario: "Editor accidentally removes NATS or hiring sync content near Section 7"
+        likelihood: low
+        impact: high
+        mitigation: "Changes are scoped to specific subsections (7.1 only); 7.2-7.4 must remain untouched"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: true
+    task_type: update
+    audience: developers
+
+  # ===========================================================================
+  # WAVE 2: Backend Scope + Integration Architecture (parallel)
+  # ===========================================================================
+  - id: "task-update-backend-scope"
+    title: "Update Backend Scope — Replace Self-Contained Auth with pizzasys Consumer Pattern"
+    description: |
+      Rewrite the auth section of the backend scope to reflect the real architecture where the scheduling
+      service is a consumer of pizzasys, following the sensors-app pattern.
+
+      CHANGES REQUIRED:
+
+      1. Section 1.1 Service Boundaries (line ~33-37):
+         REMOVE: "self-contained Laravel application"
+         REPLACE WITH: "Laravel microservice"
+         REMOVE: "Provides: Self-contained authentication via Laravel Sanctum (cookie-based for SPA, token-based for mobile/API)"
+         REPLACE WITH: "Consumes: Authentication via pizzasys (central auth service) — validates Bearer tokens using AuthTokenStoreScopeMiddleware"
+
+      2. Section 2 title:
+         KEEP title "Authentication & Authorization" (unchanged)
+
+      3. Section 2.1 (lines ~158-180):
+         REPLACE entire subsection. Remove "self-contained authentication" and "No external auth service required" claims.
+         New 2.1 "AuthTokenStoreScopeMiddleware (API Token Validation)" content:
+         - Middleware registered as alias `auth.token.store` in bootstrap/app.php
+         - Flow: Extract Bearer token → call pizzasys POST /api/v1/auth/token/verify → enforce active + authorized → expose roles/permissions
+         - Request payload sent to pizzasys: { service, token, method, path, route_name, store_context }
+         - Response from pizzasys: { active, roles, permissions, ext: { authorized } }
+         - Redis cache for verify results (30s TTL via config/services.php cache_ttl)
+         - Include config/services.php auth_server block:
+           base_url, verify_path, service_name, call_token, timeout (3s), retries (1), retry_ms (100), cache_ttl (30)
+
+      4. Section 2.2 Registration & Onboarding Flow (lines ~185-195):
+         REPLACE entirely. New content:
+         - "User registration and onboarding is managed by pizzasys, not by the scheduling service."
+         - "Employee records in the scheduling service are created via NATS employee lifecycle events from the hiring system."
+         - "The scheduling service has NO user registration endpoint, NO password management, NO email verification."
+
+      5. Section 2.3 RBAC (lines ~197+):
+         UPDATE to clarify: "Roles and permissions are managed in pizzasys (Spatie Laravel Permission).
+         The scheduling service receives role/permission data in the token-verify response and enforces
+         authorization locally via Laravel policies and gates. The scheduling service does NOT have its own
+         Spatie Permission installation — it uses the role/permission arrays from pizzasys."
+
+      6. Add new Section 2.4 "Service-to-Service Authentication":
+         - Scheduling registers as a ServiceClient in pizzasys
+         - Uses a hashed service token (base64(random_bytes(48)), stored as SHA-256)
+         - Service token sent as Bearer in Authorization header when calling pizzasys /auth/token-verify
+         - Service name sent in request body for pizzasys to identify the caller
+    wave: 2
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-srs"
+    context_files:
+      - "docs/scope/backend-scope.md": "Sections 1.1, 2.1-2.3 — lines 33-210"
+      - "docs/srs/scheduling-srs.md": "Updated Section 7.1 (from Wave 1)"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 150
+    focus_area: "Backend auth middleware pattern"
+    verification:
+      - "grep -i 'self-contained\\|No external auth' docs/scope/backend-scope.md returns 0 matches"
+      - "grep -i 'pizzasys' docs/scope/backend-scope.md returns matches in sections 1.1 and 2.x"
+      - "grep -i 'AuthTokenStoreScopeMiddleware' docs/scope/backend-scope.md returns matches"
+      - "grep -i 'auth_server' docs/scope/backend-scope.md returns match (config block)"
+      - "Section 2.2 mentions NO registration endpoint"
+    acceptance_criteria:
+      - "Section 1.1 no longer claims self-contained auth; states scheduling consumes auth from pizzasys"
+      - "Section 2.1 describes AuthTokenStoreScopeMiddleware flow with full config/services.php block"
+      - "Section 2.2 explicitly states no user registration, no password management in scheduling"
+      - "Section 2.3 clarifies roles come from pizzasys token-verify response"
+      - "Section 2.4 describes ServiceClient authentication for service-to-service calls"
+      - "No references to /sanctum/csrf-cookie or POST /api/v1/auth/login as scheduling endpoints"
+    failure_modes:
+      - scenario: "RBAC section removal breaks references from API endpoint inventory (Section 3) that mentions role guards"
+        likelihood: medium
+        impact: medium
+        mitigation: "Only update the source of roles (pizzasys), not the enforcement mechanism. Keep middleware/policy references intact."
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: true
+    task_type: update
+    audience: developers
+
+  - id: "task-update-integration-arch"
+    title: "Update Integration Architecture — Replace Self-Contained Auth with pizzasys Integration"
+    description: |
+      Rewrite the auth section of the integration architecture document to describe pizzasys as an external
+      auth service that the scheduling system integrates with.
+
+      CHANGES REQUIRED:
+
+      1. Table of Contents entry (line ~15):
+         CHANGE: "2. [Authentication (Self-Contained)](#2-authentication-self-contained)"
+         TO: "2. [Authentication (via pizzasys — Central Auth Service)](#2-authentication-via-pizzasys--central-auth-service)"
+
+      2. Section 1.1 System Context Diagram (lines ~30-55):
+         REPLACE diagram. New diagram must include pizzasys as an external service:
+         ```
+         ┌──────────────┐    ┌──────────────────────────┐    ┌──────────────────┐
+         │   Hiring     ├───►│    SCHEDULING SYSTEM      │◄───┤   Frontend       │
+         │   System     │NATS│    (Laravel Microservice)  │REST│   (Next.js)      │
+         └──────────────┘    └──┬────────────────────┬───┘    └───────┬──────────┘
+                                │                    │                │
+                         Token  │                    │ REST           │ Login
+                         Verify │                    │                │ (direct)
+                                ▼                    │                ▼
+                     ┌─────────────────────┐         │     ┌─────────────────────┐
+                     │   pizzasys          │         │     │   pizzasys          │
+                     │   (Auth Service)    │◄────────┼─────┤   /auth/login       │
+                     │   Token Verify API  │         │     └─────────────────────┘
+                     └─────────────────────┘         │
+                                                     │
+                              ┌───────────────────────┘
+                              ▼
+                   ┌──────────────────┐
+                   │ Mobile App       │
+                   │ (Flutter)        │──── Login (direct) ───► pizzasys /auth/login
+                   └──────────────────┘
+         ```
+         REMOVE: "Self-contained Auth (Sanctum)" label from old diagram
+
+      3. Section 1.2 Integration Summary Table (lines ~59-70):
+         UPDATE rows:
+         - Frontend auth method: CHANGE FROM "Sanctum (cookie-based SPA)" TO "Bearer token (issued by pizzasys)"
+         - Mobile auth method: CHANGE FROM "Sanctum (API token)" TO "Bearer token (issued by pizzasys)"
+         - ADD new row: "pizzasys (Auth Service) | REST (HTTPS) | Bidirectional | ServiceClient token | Critical"
+
+      4. Section 2 (lines ~76-130):
+         REPLACE entire section. New title: "## 2. Authentication (via pizzasys — Central Auth Service)"
+         New content must cover:
+
+         2.1 Architecture Overview:
+         - pizzasys is the central auth service (Laravel Sanctum + Spatie Permission)
+         - Scheduling is a consumer service — it does NOT manage users, passwords, or tokens
+         - Pattern follows sensors-app (RnD-Experts-Team/sensors-app)
+
+         2.2 Login Flow (Frontend + Mobile):
+         - Clients call pizzasys POST /api/v1/auth/login directly
+         - Request: { email, password, client_type (web|mobile), device (for mobile), fcm_token (for mobile) }
+         - Response: user object + Sanctum Bearer token (3-day expiry)
+         - Clients store token and include as Authorization: Bearer {token} on scheduling API calls
+
+         2.3 Token Validation (Scheduling Backend):
+         - AuthTokenStoreScopeMiddleware intercepts every API request
+         - Extracts Bearer token from Authorization header
+         - Calls pizzasys POST /api/v1/auth/token/verify with ServiceClient credentials
+         - Sends: { service, token, method, path, route_name, store_context }
+         - Receives: { active, roles, permissions, ext: { authorized } }
+         - Enforces: active=true AND ext.authorized=true
+         - Caches result in Redis (30s TTL)
+         - Exposes user_id, roles, permissions to downstream request
+
+         2.4 Service-to-Service Authentication:
+         - ServiceClient model in pizzasys for service identity
+         - Hashed tokens (SHA-256 of base64(random_bytes(48)))
+         - Config: config/services.php auth_server block
+
+         2.5 Role-Based Access Control:
+         - Managed in pizzasys (store-scoped roles)
+         - Returned in token-verify response
+         - Enforced locally in scheduling via policies/gates
+         - super_roles bypass (super-admin) configured in pizzasys
+
+         2.6 Sequence Diagram — API Request Auth Flow:
+         Include a sequence diagram showing:
+         Client → Scheduling API → AuthTokenStoreScopeMiddleware → Redis cache check →
+         (cache miss) → pizzasys /auth/token-verify → response → cache store → middleware allows/denies → Controller
+    wave: 2
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-srs"
+    context_files:
+      - "docs/scope/integration-architecture.md": "Sections 1.1, 1.2, 2.x — lines 1-170"
+      - "docs/srs/scheduling-srs.md": "Updated Section 7.1 (from Wave 1)"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 200
+    focus_area: "Integration architecture auth section"
+    verification:
+      - "grep -i 'Self-Contained' docs/scope/integration-architecture.md returns 0 matches"
+      - "grep -i 'No external authentication' docs/scope/integration-architecture.md returns 0 matches"
+      - "grep -i 'pizzasys' docs/scope/integration-architecture.md returns matches in sections 1.1, 1.2, 2.x"
+      - "System context diagram includes pizzasys as a separate service box"
+      - "Integration summary table has a pizzasys row"
+      - "Sequence diagram present showing token validation flow"
+    acceptance_criteria:
+      - "Section 2 title references pizzasys, not Self-Contained"
+      - "System context diagram shows pizzasys as external auth service with token verify and login flows"
+      - "Integration summary table includes pizzasys row with REST/HTTPS, ServiceClient token, Critical"
+      - "Login flow describes clients calling pizzasys directly"
+      - "Token validation flow describes AuthTokenStoreScopeMiddleware with Redis caching"
+      - "Service-to-service auth via ServiceClient tokens is documented"
+      - "RBAC section states roles managed in pizzasys, enforced locally"
+    failure_modes:
+      - scenario: "Diagram formatting breaks in markdown renderers"
+        likelihood: low
+        impact: low
+        mitigation: "Use simple ASCII box-drawing characters consistent with existing diagrams in the document"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: true
+    task_type: update
+    audience: developers
+
+  # ===========================================================================
+  # WAVE 3: Frontend Scope + Mobile Scope (parallel)
+  # ===========================================================================
+  - id: "task-update-frontend-scope"
+    title: "Update Frontend Scope — Replace Built-in Auth with pizzasys Login Flow"
+    description: |
+      Update the frontend scope document to reflect that auth is handled by pizzasys, not by built-in
+      Sanctum SPA authentication. The frontend calls pizzasys for login and uses Bearer tokens.
+
+      CHANGES REQUIRED:
+
+      1. Section 1.1 Application Model (line ~42):
+         REMOVE: "This is a self-contained application with **built-in authentication** powered by Laravel Sanctum
+         (SPA cookie-based sessions). There is no dependency on any external auth service."
+         REPLACE WITH: "Authentication is handled by **pizzasys** (central auth service). The frontend calls the
+         pizzasys /auth/login API to obtain a Bearer token, then includes it in all scheduling API requests.
+         The scheduling backend validates tokens via AuthTokenStoreScopeMiddleware."
+         UPDATE Auth bullet:
+         REMOVE: "**Auth**: Laravel Sanctum SPA authentication (CSRF cookie + session-based)"
+         REPLACE WITH: "**Auth**: Bearer token from pizzasys /auth/login; stored in memory/httpOnly cookie; sent to scheduling API"
+
+      2. Section 3 Authentication Pages (lines ~118-170):
+         REMOVE the entire "built-in" auth page inventory (/auth/login, /auth/register, /auth/forgot-password, etc.)
+         REPLACE WITH a simplified section:
+
+         "### 3. Authentication Flow
+
+         Authentication is handled by pizzasys. The frontend does NOT implement its own login, registration,
+         or password reset forms.
+
+         #### 3.1 Login
+         - Frontend renders a login form (email + password)
+         - Form POSTs to pizzasys `POST /api/v1/auth/login` with { email, password, client_type: 'web' }
+         - On success: receives Bearer token + user data
+         - Token stored securely (httpOnly cookie or in-memory with refresh)
+         - All subsequent scheduling API calls include `Authorization: Bearer {token}`
+
+         #### 3.2 Password Reset
+         - 'Forgot Password' link triggers pizzasys `POST /api/v1/auth/forgot-password`
+         - OTP sent to email (managed by pizzasys)
+         - Reset flow: pizzasys `POST /api/v1/auth/reset-otp-verify` → `POST /api/v1/auth/reset-password`
+
+         #### 3.3 Logout
+         - Frontend calls pizzasys `POST /api/v1/auth/logout` (with Bearer token)
+         - Clears local token storage
+         - Redirects to login page
+
+         #### 3.4 Session Validation
+         - On app load: call pizzasys `GET /api/v1/auth/me` to validate stored token
+         - If 401: clear token and redirect to login
+         - Route guards protect authenticated pages"
+
+         REMOVE: RegisterPage component (scheduling does not handle registration)
+         REMOVE: CSRF cookie flow (not used with Bearer tokens)
+         REMOVE: /sanctum/csrf-cookie reference
+
+      3. Section 3.3 Auth Flow (lines ~157-165):
+         REPLACE the Sanctum SPA flow with the pizzasys Bearer token flow described above.
+    wave: 3
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-srs"
+      - "task-update-backend-scope"
+      - "task-update-integration-arch"
+    context_files:
+      - "docs/scope/frontend-scope.md": "Sections 1.1, 3.x — lines 40-170"
+      - "docs/scope/integration-architecture.md": "Updated Section 2 (from Wave 2)"
+      - "docs/srs/scheduling-srs.md": "Updated Section 7.1 (from Wave 1)"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 120
+    focus_area: "Frontend auth flow correction"
+    verification:
+      - "grep -i 'self-contained\\|built-in auth\\|No dependency on.*external auth' docs/scope/frontend-scope.md returns 0 matches"
+      - "grep -i '/sanctum/csrf-cookie' docs/scope/frontend-scope.md returns 0 matches"
+      - "grep -i 'RegisterPage\\|self-registers' docs/scope/frontend-scope.md returns 0 matches"
+      - "grep -i 'pizzasys' docs/scope/frontend-scope.md returns matches in sections 1.1 and 3.x"
+    acceptance_criteria:
+      - "Section 1.1 states auth is via pizzasys, not built-in"
+      - "Section 3 describes pizzasys login flow, not Sanctum SPA flow"
+      - "No /auth/register route exists — registration is not a frontend concern"
+      - "No CSRF cookie flow — Bearer tokens are used instead"
+      - "Password reset flow references pizzasys OTP endpoints"
+      - "Logout calls pizzasys /auth/logout"
+      - "Route guards and session validation are still documented"
+    failure_modes:
+      - scenario: "Removing auth pages breaks the sidebar navigation or route definitions in Section 4"
+        likelihood: medium
+        impact: low
+        mitigation: "Section 4 route definitions should be checked for /auth/* routes and updated to remove register/verify-email routes while keeping a login route"
+    tech_stack:
+      - "Markdown"
+      - "Next.js"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: true
+    task_type: update
+    audience: developers
+
+  - id: "task-update-mobile-scope"
+    title: "Update Mobile Scope — Replace Auth Flow with pizzasys + Remove All Biometric References"
+    description: |
+      Update the mobile scope document to reflect pizzasys auth and completely remove all biometric references.
+      This task has TWO objectives: auth correction AND biometric removal.
+
+      AUTH CHANGES:
+
+      1. Section 4.1 Login Flow (lines ~195-207):
+         REPLACE login flow diagram. New flow:
+         ```
+         App Launch
+           ├── Check stored Bearer token → call pizzasys GET /auth/me → Valid? → Home Screen
+           ├── Token invalid/expired? → Login Screen
+           └── No stored token → Login Screen
+
+         Login Screen
+           └── Email + Password → POST pizzasys /api/v1/auth/login
+                Body: { email, password, client_type: 'mobile', device: { device_id, platform, model, os_version, app_version }, fcm_token }
+                └── Receive Bearer token → Store in flutter_secure_storage → Home Screen
+
+         Password Reset
+           └── "Forgot password?" → POST pizzasys /api/v1/auth/forgot-password
+                └── OTP sent to email → Verify OTP → Reset password via pizzasys
+         ```
+         REMOVE: "Biometric Login (if enabled)" block and "Face ID / Fingerprint → Unlock stored credentials → Auto-login" line
+
+      2. Section 4.2 Token Storage (lines ~210-220):
+         KEEP flutter_secure_storage mechanism (Keychain/EncryptedSharedPreferences)
+         REMOVE: "email (for biometric re-login)" from stored items
+         CHANGE: "api_token (Sanctum plaintext token)" to "bearer_token (issued by pizzasys, 3-day expiry)"
+
+      3. Section 4.3 Kiosk Mode (lines ~224-235):
+         REMOVE: "b. Biometric (Face ID / fingerprint) if personal device"
+         Keep PIN-based auth for kiosk mode
+
+      BIOMETRIC REMOVAL (comprehensive):
+
+      4. Section 2 Technology Stack (line ~87):
+         REMOVE row: "| Biometrics | local_auth | — |"
+
+      5. Section 6.3 Kiosk wireframe (line ~574):
+         REMOVE: "Or use biometrics: [👆 Touch]" line from the wireframe
+
+      6. Section 12.1 iOS table (line ~1278):
+         REMOVE row: "| Biometrics | Face ID / Touch ID via `local_auth` |"
+
+      7. Section 12.2 Android table (line ~1292):
+         REMOVE row: "| Biometrics | Fingerprint / Face via BiometricPrompt |"
+
+      8. Section 17 Traceability Matrix (line ~1477):
+         REMOVE row: "| Biometric Auth | FR-MOB-010 | Local only (device biometrics) |"
+    wave: 3
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-srs"
+      - "task-update-backend-scope"
+      - "task-update-integration-arch"
+    context_files:
+      - "docs/scope/mobile-scope.md": "Sections 2, 4, 6.3, 12.1, 12.2, 17 — throughout document"
+      - "docs/scope/backend-scope.md": "Updated Section 2 (from Wave 2) for API contract"
+      - "docs/srs/scheduling-srs.md": "Updated Section 7.1 (from Wave 1)"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 100
+    focus_area: "Mobile auth flow + biometric removal"
+    verification:
+      - "grep -i 'biometric\\|fingerprint\\|Face ID\\|local_auth\\|BiometricPrompt' docs/scope/mobile-scope.md returns 0 matches"
+      - "grep -i 'self-contained\\|built-in auth' docs/scope/mobile-scope.md returns 0 matches"
+      - "grep -i 'pizzasys' docs/scope/mobile-scope.md returns matches in section 4"
+      - "grep -i 'FR-MOB-010' docs/scope/mobile-scope.md returns 0 matches (biometric requirement removed)"
+      - "Technology stack table has no Biometrics row"
+    acceptance_criteria:
+      - "Zero biometric references in the entire document (grep confirms)"
+      - "Section 4.1 login flow calls pizzasys /auth/login with client_type mobile + device info"
+      - "Section 4.2 token storage does not reference email for biometric re-login"
+      - "Section 4.3 kiosk mode uses PIN only, no biometric option"
+      - "Technology stack table has no Biometrics/local_auth row"
+      - "iOS platform section has no biometric row"
+      - "Android platform section has no biometric row"
+      - "Traceability matrix has no Biometric Auth row"
+      - "Password reset flow references pizzasys OTP endpoints"
+    failure_modes:
+      - scenario: "Missed biometric reference in an unexpected location"
+        likelihood: low
+        impact: low
+        mitigation: "Final grep across entire file for biometric|fingerprint|Face ID|local_auth|BiometricPrompt must return 0 matches"
+    tech_stack:
+      - "Markdown"
+      - "Flutter"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: true
+    task_type: update
+    audience: developers

@@ -1,11 +1,16 @@
 # Mobile Scope Document
-# Employee Scheduling System — Flutter App (iOS & Android)
+# Restaurant Shift Scheduling System — Flutter App (iOS & Android)
 
-**Version:** 1.0  
+> **📱 Future Phase Notice:** Mobile app development is planned for a subsequent phase. 
+> The primary focus is currently on the backend API and frontend web dashboard. 
+> This document captures the target mobile experience for reference and planning purposes.
+> All features described will be built on top of the APIs developed in the current phase.
+
+**Version:** 1.2  
 **Date:** March 23, 2026  
 **SRS Reference:** docs/srs/scheduling-srs.md  
 **Backend Scope Reference:** docs/scope/backend-scope.md  
-**Plan ID:** sched-2026-001  
+**Plan ID:** sched-2026-002, sched-2026-004  
 
 ---
 
@@ -35,13 +40,14 @@
 
 ### 1.1 Purpose
 
-The Flutter mobile app serves as the **primary interface for employees** and a **lightweight management tool for managers**. It focuses on:
+The Flutter mobile app serves as the **mobile companion to the web dashboard** for the **Restaurant Shift Scheduling System**. It provides the **primary on-the-go interface for restaurant employees** (servers, hosts, bartenders, line cooks, etc.) and a **lightweight management tool for restaurant managers**. It focuses on:
 
-- Viewing personal schedules
+- Viewing personal schedules and station/section assignments
 - Clock in/out (with GPS/geofencing)
 - Shift swaps and availability management
+- Side work checklists and task completion
+- Certification tracking and training progress
 - Messaging and communication
-- Task completion
 - Push notification handling
 
 ### 1.2 Design Principles
@@ -58,8 +64,8 @@ The Flutter mobile app serves as the **primary interface for employees** and a *
 
 | Role | Primary Use Cases |
 |------|-------------------|
-| Employee | View schedule, clock in/out, swap shifts, message, complete tasks |
-| Manager | View team schedule, approve swaps, approve timesheets, post announcements, time clock kiosk mode |
+| Employee (Server, Host, Bartender, Line Cook, etc.) | View schedule, view station/section assignment, clock in/out, swap shifts, complete side work, message, view certifications |
+| Manager (GM, Kitchen Manager, FOH Manager) | View team schedule, approve swaps, approve timesheets, post announcements, time clock kiosk mode, review side work completion |
 
 ---
 
@@ -78,7 +84,6 @@ The Flutter mobile app serves as the **primary interface for employees** and a *
 | Location | geolocator + geocoding | — |
 | Geofencing | geofencing_api or custom (geolocator-based) | — |
 | Camera | camera / image_picker | — |
-| Biometrics | local_auth | — |
 | Charts | fl_chart | — |
 | Date Handling | intl | — |
 | File Handling | file_picker, open_file | — |
@@ -106,8 +111,7 @@ The Flutter mobile app serves as the **primary interface for employees** and a *
 
 ```
 Authentication
-├── /login                    # Deep link to Central Auth (WebView/browser)
-├── /login/callback           # OAuth callback handler
+├── /login                    # Email + password login (calls pizzasys /auth/login)
 └── /pin-setup                # PIN setup for kiosk mode
 
 Schedule
@@ -146,13 +150,27 @@ Tasks
 More Menu
 ├── /more                     # More options [TAB 5]
 ├── /profile                  # My profile
+├── /profile/tenure           # Tenure info + milestone badges [FR-EXCEL-008] ← NEW
+├── /profile/safety-score     # Safety score display [FR-EXCEL-007] ← NEW
+├── /profile/recognition      # My recognition letters [FR-EXCEL-017] ← NEW
+├── /profile/uniform          # Uniform tracking status [FR-EXCEL-006] ← NEW
+├── /profile/availability-pref  # Set availability preference (OA/AM/PM/SS) [FR-EXCEL-005] ← NEW
+├── /cross-training           # My cross-training progress [FR-EXCEL-009] ← NEW
+├── /cross-training/{stationId}  # Station training detail [FR-EXCEL-009] ← NEW
+├── /certifications           # Certification Wallet
+├── /certifications/upload    # Upload new certification
+├── /training                 # Training Progress
 ├── /documents                # My documents
 ├── /documents/{id}           # Document viewer
 ├── /notifications            # All notifications
 ├── /notifications/settings   # Notification preferences
 ├── /settings                 # App settings (theme, language)
+├── /tip-pool                 # Tip Pool Info
 ├── /calendar-sync            # Calendar sync settings
 └── /about                    # App info, version
+
+Schedule (additional)
+└── /schedule/print-share     # Shareable/printable schedule (PDF export or share sheet) [FR-EXCEL-019] ← NEW
 
 Manager Screens (if role = manager/admin)
 ├── /manager/schedule         # Team schedule view
@@ -162,6 +180,9 @@ Manager Screens (if role = manager/admin)
 │   ├── /time-off             # Time-off approvals
 │   └── /timesheets           # Timesheet approvals
 ├── /manager/attendance       # Who's working now
+├── /manager/cross-training   # Team cross-training matrix (mobile grid) [FR-EXCEL-009] ← NEW
+├── /manager/recognition/create  # Issue recognition letter [FR-EXCEL-017] ← NEW
+├── /manager/hours-variance   # Hours wanted vs given overview [FR-EXCEL-014] ← NEW
 ├── /manager/announcements/create  # Create announcement
 └── /manager/kiosk            # Enable kiosk mode
 ```
@@ -181,16 +202,20 @@ Manager Screens (if role = manager/admin)
 
 ```
 App Launch
-  ├── Check stored JWT → Valid? → Home Screen
-  ├── Check stored JWT → Expired? → Attempt silent refresh via Central Auth
-  │     ├── Refresh succeeded → Home Screen
-  │     └── Refresh failed → Login Screen
-  └── No stored JWT → Login Screen
+  ├── Check stored Bearer token → call pizzasys GET /api/v1/auth/me → Valid? → Home Screen
+  ├── Token invalid/expired (401)? → Login Screen
+  └── No stored token → Login Screen
 
 Login Screen
-  └── "Sign In" button → Open Central Auth (WebView or system browser)
-       └── OAuth2 PKCE flow → callback with auth code
-            └── Exchange code for JWT → Store securely → Home Screen
+  └── Email + Password fields → POST pizzasys /api/v1/auth/login
+       Body: { email, password, client_type: 'mobile',
+               device: { device_id, platform, model, os_version, app_version },
+               fcm_token: '...' }
+       └── Receive Bearer token → Store in flutter_secure_storage → Home Screen
+
+Password Reset
+  └── "Forgot password?" → POST pizzasys /api/v1/auth/forgot-password
+       └── OTP sent to email → Verify OTP → Reset password via pizzasys
 ```
 
 ### 4.2 Token Storage
@@ -200,9 +225,7 @@ iOS:  Keychain (via flutter_secure_storage)
 Android: EncryptedSharedPreferences (via flutter_secure_storage)
 
 Stored:
-  - access_token (JWT)
-  - refresh_token
-  - token_expiry
+  - bearer_token (issued by pizzasys, 3-day expiry)
   - user_id
   - org_id
 ```
@@ -212,11 +235,10 @@ Stored:
 For shared devices (break room tablet):
 
 ```
-1. Manager enables Kiosk Mode (authenticates with manager credentials)
+1. Manager enables Kiosk Mode (authenticates with manager credentials via pizzasys)
 2. App locks into Clock In/Out screen
 3. Individual employees authenticate via:
    a. 4-6 digit PIN (stored as hash)
-   b. Biometric (Face ID / fingerprint) if personal device
 4. After clock action → returns to PIN entry (no persistent session)
 5. Manager PIN to exit kiosk mode
 ```
@@ -235,7 +257,7 @@ For shared devices (break room tablet):
 │                                  │
 │ MON, Mar 23                      │
 │ ┌────────────────────────────┐   │
-│ │ 🟦 Server @ Downtown       │   │
+│ │ 🟦 Server @ Downtown  [X1] │   │
 │ │ 9:00 AM - 5:00 PM (8h)    │   │
 │ │ Break: 12:00 - 12:30      │   │
 │ │ Tasks: 2 pending           │   │
@@ -248,11 +270,12 @@ For shared devices (break room tablet):
 │                                  │
 │ WED, Mar 25                      │
 │ ┌────────────────────────────┐   │
-│ │ 🟦 Server @ Downtown       │   │
+│ │ 🟦 Server @ Downtown [X1/2]│   │
 │ │ 10:00 AM - 6:00 PM (8h)   │   │
 │ └────────────────────────────┘   │
 │                                  │
 │ This Week: 32h  |  Next: Today   │
+│ [📤 Share/Print Schedule]        │
 ├──────────────────────────────────┤
 │ 📅 Sched  ⏱ Clock  📨 Msgs  ... │
 └──────────────────────────────────┘
@@ -264,6 +287,9 @@ For shared devices (break room tablet):
 - Tap shift card → shift detail screen
 - Offline: cached schedule displayed with "Last updated" indicator
 - Color-coded by position
+- Shift type badge displayed on each shift card (X1, X2, X3, X4, or composite codes like X1/2) [FR-EXCEL-001]
+- Configurable week start day — week navigation respects org-level setting (e.g., Tue→Mon) [FR-EXCEL-015]
+- Share/Print button opens `/schedule/print-share` for PDF export or native share sheet [FR-EXCEL-019]
 
 ### 5.2 Shift Detail Screen
 
@@ -272,7 +298,7 @@ For shared devices (break room tablet):
 │ ← Shift Details                  │
 ├──────────────────────────────────┤
 │                                  │
-│ 🟦 Server                        │
+│ 🟦 Server            Shift: [X1] │
 │ Monday, March 23, 2026           │
 │ 9:00 AM - 5:00 PM (8 hours)     │
 │                                  │
@@ -297,6 +323,8 @@ For shared devices (break room tablet):
 │                                  │
 └──────────────────────────────────┘
 ```
+
+- Shift type badge (e.g., X1, X2/3) displayed next to position name [FR-EXCEL-001]
 
 ### 5.3 Available Shifts Screen
 
@@ -560,8 +588,6 @@ When clock-in attempted outside geofence:
 │       │ ⬅ │ 0 │ ✓ │             │
 │       └───┴───┴───┘             │
 │                                  │
-│  Or use biometrics: [👆 Touch]   │
-│                                  │
 │  Manager: Exit Kiosk Mode        │
 └──────────────────────────────────┘
 
@@ -584,7 +610,7 @@ After PIN validation:
 ┌──────────────────────────────────┐
 │ ← My Timesheets                  │
 ├──────────────────────────────────┤
-│ Pay Period: Mar 17-30 ◄ ►        │
+│ Date Range: Mar 17-30 ◄ ►        │
 │ Status: ⏳ Pending Approval       │
 ├──────────────────────────────────┤
 │                                  │
@@ -603,7 +629,7 @@ After PIN validation:
 │                                  │
 ├──────────────────────────────────┤
 │ Regular: 36h | OT: 0h            │
-│ Total: 36h   | Est Pay: $540    │
+│ Total: 36h                       │
 └──────────────────────────────────┘
 ```
 
@@ -714,7 +740,7 @@ After PIN validation:
 │ ┌────────────────────────────┐   │
 │ │ ⚠️ URGENT                   │   │
 │ │ Store closing at 3 PM      │   │
-│ │ today due to weather.      │   │
+│ │ today for maintenance.     │   │
 │ │ All shifts after 3 PM      │   │
 │ │ are cancelled.             │   │
 │ │                  Mar 23    │   │
@@ -808,6 +834,548 @@ After PIN validation:
 
 ---
 
+## 8.3 Restaurant-Specific Screens
+
+### 8.3.1 My Station/Section View
+
+Shows which station (BOH) or section (FOH) you're assigned to for the current shift.
+
+```
+┌──────────────────────────────────┐
+│ ← My Station / Section           │
+├──────────────────────────────────┤
+│                                  │
+│ Today's Shift: 11 AM - 7 PM     │
+│ Position: Server (FOH)           │
+│                                  │
+│ YOUR SECTION: Section B          │
+│ ┌────────────────────────────┐   │
+│ │   [11] [12] [13] [14]     │   │ ← Table map
+│ │   [15] [16]               │   │
+│ └────────────────────────────┘   │
+│ Tables: 11-16 (6 tables)        │
+│                                  │
+│ ALSO WORKING YOUR AREA:         │
+│ ┌────────────────────────────┐   │
+│ │ 👤 Jane D. — Busser        │   │
+│ │ 👤 Mike R. — Food Runner   │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ BOH Support:                     │
+│ ┌────────────────────────────┐   │
+│ │ 🍳 Grill: Carlos M.        │   │
+│ │ 🍳 Sauté: Lisa K.          │   │
+│ │ 🍳 Expo: Manager Tom       │   │
+│ └────────────────────────────┘   │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Visual layout of assigned section with table numbers
+- Quick view of teammates working your area
+- BOH station assignments for kitchen awareness
+- Updates in real-time if section assignment changes mid-shift
+
+### 8.3.2 Side Work Checklist (Mobile)
+
+```
+┌──────────────────────────────────┐
+│ ← Side Work                      │
+├──────────────────────────────────┤
+│ Shift: 11 AM - 7 PM (Server)    │
+│ Status: 2/6 complete             │
+│ ▓▓▓▓▓▓░░░░░░░░░░░░░░ 33%       │
+├──────────────────────────────────┤
+│                                  │
+│ PRE-SHIFT                        │
+│ ☑ Polish silverware (Section B)  │
+│ ☑ Stock condiments               │
+│ ☐ Wipe down tables               │
+│                                  │
+│ POST-SHIFT                       │
+│ ☐ Sweep section                  │
+│ ☐ Restock napkins/straws         │
+│ ☐ Clean server station     📷   │ ← Photo proof required
+│                                  │
+│ [📷 Take Photo for Proof]        │
+│                                  │
+│ All tasks done → Manager         │
+│ notified automatically           │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Pull up side work tasks for current shift
+- Tap to mark complete (works offline, syncs on reconnect)
+- Photo proof option for cleaning/setup tasks
+- Manager notification when all tasks are marked done
+- Pre-shift and post-shift task grouping
+
+### 8.3.3 Certification Wallet
+
+```
+┌──────────────────────────────────┐
+│ ← My Certifications              │
+├──────────────────────────────────┤
+│                                  │
+│ ┌────────────────────────────┐   │
+│ │ 🟢 Food Handler Card       │   │
+│ │ Issued: Jan 10, 2025       │   │
+│ │ Expires: Jan 10, 2028      │   │
+│ │ Status: ✅ Active           │   │
+│ │         [View] [Download]  │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ ┌────────────────────────────┐   │
+│ │ 🟡 TIPS Alcohol Cert       │   │
+│ │ Issued: Mar 15, 2024       │   │
+│ │ Expires: May 15, 2026      │   │
+│ │ Status: ⚠️ Expiring Soon    │   │
+│ │ ⏰ 53 days remaining        │   │
+│ │         [View] [Renew]     │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ ┌────────────────────────────┐   │
+│ │ 🔴 ServSafe Manager        │   │
+│ │ Expires: Feb 01, 2026      │   │
+│ │ Status: ❌ Expired          │   │
+│ │         [View] [Renew]     │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ [+ Upload New Certification]     │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- View all certifications with expiry dates and status
+- Upload new certification photo/document via camera or file picker
+- Push notifications when cert is expiring (30/60/90 days out)
+- Color-coded status: green (active), yellow (expiring soon), red (expired)
+
+### 8.3.4 Training Progress
+
+```
+┌──────────────────────────────────┐
+│ ← Training Progress              │
+├──────────────────────────────────┤
+│                                  │
+│ CURRENT POSITIONS                │
+│                                  │
+│ Server (FOH)         ✅ Complete  │
+│ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100%     │
+│                                  │
+│ Bartender (FOH)      📋 In Progress│
+│ ▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░ 60%      │
+│ ☑ Well drinks                    │
+│ ☑ Beer/wine service              │
+│ ☑ Register operations            │
+│ ☐ Cocktail recipes               │
+│ ☐ Inventory management           │
+│                                  │
+│ UPCOMING TRAINING SHIFTS         │
+│ ┌────────────────────────────┐   │
+│ │ Bartender Training          │   │
+│ │ Thu Mar 26, 2-5 PM          │   │
+│ │ Trainer: Lisa K.            │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ [Request Training for New Position]│
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- View training checklist per position
+- See upcoming training shifts
+- Request training for new positions/stations
+- Progress tracking with visual indicators
+
+### 8.3.5 My Cross-Training Progress ← NEW [FR-EXCEL-009]
+
+Shows per-station proficiency levels (1–5) for the logged-in employee. Links to station detail for each trained station.
+
+```
+┌──────────────────────────────────┐
+│ ← My Cross-Training              │
+├──────────────────────────────────┤
+│                                  │
+│ Overall Progress: 3/5 stations   │
+│ [████████████░░░░░░░░] 60%       │
+│                                  │
+│ ┌────────────────────────────┐   │
+│ │ 🟩 Operations (OP)  ★★★★☆ │   │
+│ │ Certified: Jan 15, 2026    │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ 🟩 Makeline (M)     ★★★☆☆ │   │
+│ │ Certified: Feb 20, 2026    │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ 🟩 Line (L)         ★★★★★ │   │
+│ │ Certified: Dec 01, 2025    │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ 🟥 Cut (C)          Not    │   │
+│ │                    trained  │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ 🟥 Delivery (D)     Not    │   │
+│ │                    trained  │   │
+│ └────────────────────────────┘   │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Overall progress bar showing fraction of stations trained
+- Each station card shows proficiency level as star rating (1–5 scale)
+- Green cards = trained (proficiency ≥ 1); Red cards = not trained
+- Tap a station card → `/cross-training/{stationId}` for detail (training dates, notes, upcoming training)
+- Offline: cached for offline viewing
+- Links from More tab under cross-training menu item
+
+### 8.3.6 My Recognition ← NEW [FR-EXCEL-017]
+
+Displays the employee's recognition/action letter history in reverse chronological order.
+
+```
+┌──────────────────────────────────┐
+│ ← My Recognition                 │
+├──────────────────────────────────┤
+│                                  │
+│ ┌────────────────────────────┐   │
+│ │ 🌟 Great Job               │   │
+│ │ Mar 15, 2026               │   │
+│ │ "Excellent performance     │   │
+│ │  during Friday rush"       │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ 👋 Welcome                  │   │
+│ │ Jan 10, 2026               │   │
+│ │ "Welcome to the team!"     │   │
+│ └────────────────────────────┘   │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Recognition entries displayed as cards with type icon, date, and notes
+- Letter types color-coded: positive (green), neutral (blue), negative/warning (orange/red)
+- Read-only for employees; managers create entries via `/manager/recognition/create`
+- Offline: recognition history cached for offline viewing
+- Summary count badges per letter type at the top of the screen
+
+### 8.3.7 Tenure & Milestone Badges ← NEW [FR-EXCEL-008]
+
+Accessible from `/profile/tenure`. Shows tenure duration and earned milestone badges.
+
+```
+┌──────────────────────────────────┐
+│ ← My Tenure                      │
+├──────────────────────────────────┤
+│                                  │
+│ Hire Date: June 5, 2025          │
+│ Tenure: 9 months, 18 days       │
+│                                  │
+│ MILESTONES EARNED                │
+│ ┌────────────────────────────┐   │
+│ │ 🏅 90 Days    — Sep 2025   │   │
+│ │ 🏅 6 Months   — Dec 2025   │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ NEXT MILESTONE                   │
+│ ┌────────────────────────────┐   │
+│ │ 🎯 1 Year — Jun 2026       │   │
+│ │    72 days away            │   │
+│ └────────────────────────────┘   │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Auto-calculated tenure from hire_date
+- Earned milestone badges with dates
+- Next milestone countdown
+- Milestone badges also appear as small icons next to employee name on schedule
+
+### 8.3.8 Employee Profile Extensions ← NEW
+
+The following sub-screens extend the existing `/profile` screen:
+
+**Safety Score** (`/profile/safety-score`) [FR-EXCEL-007]:
+- Current safety score displayed with scale indicator (e.g., 82/100)
+- Score history chart (trend over last 6 months)
+- Read-only for employees; managers update scores from web dashboard
+
+**Uniform Tracking** (`/profile/uniform`) [FR-EXCEL-006]:
+- Uniform issued status (Y/N) with issue date
+- Shirt count and size
+- Request replacement button (sends notification to manager)
+
+**Availability Preference** (`/profile/availability-pref`) [FR-EXCEL-005]:
+- Select preference code: OA (Open Availability), AM (Morning), PM (Evening), SS (Split Shift)
+- Optional free-text notes field
+- Save updates immediately via API
+- Current preference shown as badge on schedule grid
+
+### 8.3.9 Schedule Print/Share ← NEW [FR-EXCEL-019]
+
+Accessible from `/schedule/print-share` via the share button on My Schedule.
+
+```
+┌──────────────────────────────────┐
+│ ← Share Schedule                  │
+├──────────────────────────────────┤
+│                                  │
+│ Week: Mar 23 - 29, 2026          │
+│                                  │
+│ FORMAT                           │
+│ ○ PDF (for printing)             │
+│ ● Image (for sharing)            │
+│                                  │
+│ INCLUDE                          │
+│ ☑ Shift times                    │
+│ ☑ Position                       │
+│ ☑ Location                       │
+│ ☐ Notes                          │
+│                                  │
+│ PREVIEW                          │
+│ ┌────────────────────────────┐   │
+│ │  Mon: 9AM-5PM Server [X1]  │   │
+│ │  Tue: OFF                   │   │
+│ │  Wed: 10AM-6PM Server[X1/2]│   │
+│ │  ...                        │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ [📤 Share]     [🖨 Export PDF]    │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Generate shareable image or PDF of personal schedule
+- iOS share sheet / Android share intent for sending via messaging apps
+- PDF export for printing (optimized for standard paper sizes)
+- Shift type codes included in export [FR-EXCEL-001]
+- Only published schedules can be shared/exported
+
+### 8.3.10 Manager: Cross-Training Matrix ← NEW [FR-EXCEL-009]
+
+Simplified mobile grid for viewing team cross-training at a glance.
+
+```
+┌──────────────────────────────────┐
+│ ← Team Cross-Training            │
+├──────────────────────────────────┤
+│ Filter: [All Positions ▾]        │
+├──────────────────────────────────┤
+│                                  │
+│        OP  M   L   C   D        │
+│ Emp A  ★4  ★3  ★5  --  --       │
+│ Emp B  ★3  --  ★2  ★4  ★3       │
+│ Emp C  --  ★5  ★4  ★3  --       │
+│ Emp D  ★2  ★3  --  --  ★4       │
+│                                  │
+│ Legend: ★N = proficiency level   │
+│         --  = not trained        │
+│                                  │
+│ Tap cell to view/edit detail     │
+│                                  │
+│ Coverage: OP 3/4 | M 3/4 |      │
+│ L 3/4 | C 2/4 | D 2/4           │
+│                                  │
+│ [Export CSV]                     │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Compact matrix grid: rows = employees, columns = stations
+- Proficiency level in each cell (1–5) or "--" for not trained
+- Horizontal scroll for many stations; vertical scroll for many employees
+- Tap cell → edit proficiency level (manager only)
+- Filter by position or minimum proficiency
+- Coverage summary row showing how many employees are trained per station
+- Export to CSV for offline review
+
+### 8.3.11 Manager: Issue Recognition ← NEW [FR-EXCEL-017]
+
+Managers issue recognition/action letters to employees from mobile.
+
+```
+┌──────────────────────────────────┐
+│ ← Issue Recognition               │
+├──────────────────────────────────┤
+│                                  │
+│ Employee: [Select Employee ▾]    │
+│                                  │
+│ Letter Type:                     │
+│ ○ 🌟 Great Job (G)               │
+│ ○ 🙏 Thank You (O)               │
+│ ○ 👋 Welcome (W)                  │
+│ ○ 📋 Training Report (CDV)       │
+│ ○ ⚠️ Performance Note (P)        │
+│ ○ ⚠️ Attendance Note (A)         │
+│ ○ 🚫 Suspension (SA)             │
+│                                  │
+│ Date: [Mar 23, 2026]            │
+│                                  │
+│ Notes:                           │
+│ ┌────────────────────────────┐   │
+│ │ (Enter recognition details)│   │
+│ └────────────────────────────┘   │
+│                                  │
+│ [Submit Recognition]             │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Select employee from team roster
+- Choose from predefined letter/recognition types
+- Negative actions (Performance Note, Suspension) restricted to Admin/Manager with appropriate permission
+- Recognition entries are append-only (cannot be deleted)
+- Confirmation dialog before submitting
+
+### 8.3.12 Manager: Hours Variance ← NEW [FR-EXCEL-014]
+
+Overview of desired vs. actual scheduled hours across the team.
+
+```
+┌──────────────────────────────────┐
+│ ← Hours Variance                  │
+├──────────────────────────────────┤
+│ Week: Mar 23 - 29                │
+├──────────────────────────────────┤
+│                                  │
+│ ⚠️ Under-scheduled (3)            │
+│ ┌────────────────────────────┐   │
+│ │ Emp A: Want 40h | Got 32h  │   │
+│ │ Deficit: -8h      ▼▼      │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ Emp B: Want 35h | Got 28h  │   │
+│ │ Deficit: -7h      ▼▼      │   │
+│ └────────────────────────────┘   │
+│ ┌────────────────────────────┐   │
+│ │ Emp C: Want 30h | Got 26h  │   │
+│ │ Deficit: -4h      ▼        │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ ✅ On-target (5)  [Expand ▾]      │
+│ ⬆️ Over-scheduled (1)  [Expand ▾] │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- Grouped by variance status: under-scheduled, on-target, over-scheduled
+- Deficit severity indicators (single vs. double arrows)
+- Tap employee → assign additional shifts
+- Sorted by largest deficit first
+- Week navigation to review historical variance
+
+### 8.3.13 Tip Pool Summary
+
+```
+┌──────────────────────────────────┐
+│ ← Tip Pool Info                  │
+├──────────────────────────────────┤
+│                                  │
+│ YOUR ELIGIBILITY                 │
+│ Status: ✅ Eligible               │
+│ Pool Group: FOH Service Pool     │
+│                                  │
+│ CURRENT SHIFT (Today)            │
+│ ┌────────────────────────────┐   │
+│ │ Server @ Downtown           │   │
+│ │ 11 AM - 7 PM                │   │
+│ │ Pool: FOH Service Pool      │   │
+│ │ Pool Members: 4 (2 servers, │   │
+│ │   1 bartender, 1 busser)    │   │
+│ └────────────────────────────┘   │
+│                                  │
+│ UPCOMING SHIFTS                  │
+│ ┌────────────────────────────┐   │
+│ │ Thu Mar 26: FOH Service Pool│   │
+│ │ Fri Mar 27: FOH Service Pool│   │
+│ └────────────────────────────┘   │
+│                                  │
+│ ℹ️ Tip pool details and          │
+│ distribution are managed by      │
+│ your manager.                    │
+│                                  │
+└──────────────────────────────────┘
+```
+
+**Features:**
+- View tip pool eligibility status
+- See tip pool group for current and upcoming shifts
+- View pool members for each shift
+- Information-only (actual tip processing is external)
+
+---
+
+## 8.4 Updated Screen Inventory Summary
+
+```
+Schedule Tab
+├── My Schedule (weekly view)
+│   ├── Shift type badges (X1–X4)     ←NEW [FR-EXCEL-001]
+│   └── Configurable week start        ←NEW [FR-EXCEL-015]
+├── Shift Detail
+│   └── Shift type display             ←NEW
+├── My Station/Section
+├── Available Shifts
+├── Swap Request
+├── Request Time Off
+└── Share/Print Schedule               ←NEW [FR-EXCEL-019]
+
+Clock Tab
+├── Clock In/Out
+├── Active Shift (with station/section)
+├── Break Timer
+└── Side Work Checklist
+
+Messages Tab
+├── Conversations
+├── Newsfeed
+└── Announcements
+
+Tasks Tab
+├── My Tasks
+
+More Tab
+├── My Profile
+│   ├── Tenure & Milestones            ←NEW [FR-EXCEL-008]
+│   ├── Safety Score                   ←NEW [FR-EXCEL-007]
+│   ├── Recognition History            ←NEW [FR-EXCEL-017]
+│   ├── Uniform Tracking               ←NEW [FR-EXCEL-006]
+│   └── Availability Preference        ←NEW [FR-EXCEL-005]
+├── Cross-Training Progress            ←NEW [FR-EXCEL-009]
+│   └── Station Detail                 ←NEW
+├── Certifications
+├── Training Progress
+├── Availability
+├── Tip Pool Info
+├── Documents
+├── Notification Preferences
+└── Settings
+
+Manager Tab (More → Manager)
+├── Team Schedule
+├── Create Shift
+├── Approvals (Swaps / Time-Off / Timesheets)
+├── Who's Working
+├── Team Cross-Training Matrix         ←NEW [FR-EXCEL-009]
+├── Issue Recognition                  ←NEW [FR-EXCEL-017]
+├── Hours Variance                     ←NEW [FR-EXCEL-014]
+├── Create Announcement
+└── Kiosk Mode
+```
+
+---
+
 ## 9. Notification System
 
 ### 9.1 Push Notification Architecture
@@ -853,6 +1421,16 @@ Flutter App (firebase_messaging)
 | document | Document Expiring | View Document |
 | timesheet | Timesheet Approved | View |
 | timesheet | Timesheet Pending | (manager) Review |
+| certification | Certification Expiring in X Days | View Certification |
+| sidework | Side Work Assigned for Shift | View Side Work |
+| station | Station/Section Assignment Updated | View Station |
+| training | Training Shift Reminder | View Training |
+| peak_hour | Peak Hour Coverage Alert | (manager) View Schedule |
+| cross_training | Cross-Training Proficiency Updated | View Cross-Training |
+| recognition | New Recognition Letter Received | View Recognition |
+| tenure | Milestone Reached | View Tenure |
+| hours_variance | Hours Deficit Alert (2+ weeks) | (manager) View Variance |
+
 
 ### 9.3 Deep Linking from Notifications
 
@@ -906,10 +1484,17 @@ Flutter App (firebase_messaging)
 | View Schedule (current + next week) | ✅ Full | Cache on fetch; refresh on reconnect |
 | Shift Details | ✅ Full | Cached with schedule |
 | Task Checklist (toggle items) | ✅ Full | Queue toggles; sync on reconnect |
+| Side Work Checklist | ✅ Full | Queue completions; sync on reconnect; photo uploads queued |
 | View Messages (recent) | ✅ Partial (last 50 msgs per conversation) | Cache + sync delta |
 | Send Messages | ✅ Queued | Queue locally; send on reconnect |
 | Clock In/Out | ⚠️ Limited | Queue with GPS timestamp; sync on reconnect; flag for manager review |
 | View Timesheets | ✅ Read-only | Cached |
+| View Certifications | ✅ Read-only | Cached |
+| Cross-Training Progress | ✅ Read-only | Cached on fetch; refresh on reconnect |
+| Recognition History | ✅ Read-only | Cached on fetch; refresh on reconnect |
+| Tenure & Milestones | ✅ Full | Calculated locally from cached hire_date |
+| Safety Score | ✅ Read-only | Cached on fetch |
+| Availability Preference | ⚠️ Queued | Queue preference changes; sync on reconnect |
 | Submit Leave Request | ❌ | Requires connectivity |
 | Swap Request | ❌ | Requires connectivity |
 | Available Shifts | ❌ | Requires connectivity |
@@ -918,9 +1503,11 @@ Flutter App (firebase_messaging)
 
 ```dart
 // Drift (SQLite) tables for offline cache:
-// - cached_shifts (id, schedule_id, employee_id, start_at, end_at, ...)
+// - cached_shifts (id, schedule_id, employee_id, start_at, end_at, shift_type_code, ...)
 // - cached_tasks (id, title, items_json, ...)
 // - cached_messages (id, conversation_id, body, sender, created_at)
+// - cached_cross_training (employee_id, station_id, proficiency_level, certified_at, ...)  ← NEW
+// - cached_recognition (id, employee_id, type, date, notes, ...)                           ← NEW
 // - pending_actions (id, type, payload_json, created_at, synced_at)
 ```
 
@@ -1022,7 +1609,6 @@ If background geofence monitoring is enabled (opt-in):
 |---------|---------------|
 | Push Notifications | APNs via FCM bridge |
 | Background Refresh | `BGAppRefreshTask` for schedule cache |
-| Biometrics | Face ID / Touch ID via `local_auth` |
 | Calendar Extension | Share Extension for .ics import |
 | Location | `CLLocationManager` (When In Use) |
 | Status Bar | Adaptive (light/dark based on theme) |
@@ -1036,7 +1622,6 @@ If background geofence monitoring is enabled (opt-in):
 |---------|---------------|
 | Push Notifications | FCM direct |
 | Notification Channels | schedule_updates, messages, time_tracking, announcements |
-| Biometrics | Fingerprint / Face via BiometricPrompt |
 | Background Work | WorkManager for pending sync |
 | Location | FusedLocationProviderClient (fine) |
 | Material You | Dynamic color theming (Android 12+) |
@@ -1086,6 +1671,22 @@ final myTasksProvider = FutureProvider<List<Task>>((ref) => ...);
 final notificationsProvider = StreamProvider<List<AppNotification>>((ref) => ...);
 final notificationCountProvider = Provider<int>((ref) => ...);
 
+// Cross-Training (NEW — FR-EXCEL-009)
+final myCrossTrainingProvider = FutureProvider<List<StationProficiency>>((ref) => ...);
+final stationDetailProvider = FutureProvider.family<StationProficiency, String>((ref, stationId) => ...);
+final teamCrossTrainingProvider = FutureProvider<CrossTrainingMatrix>((ref) => ...);  // manager
+
+// Recognition (NEW — FR-EXCEL-017)
+final myRecognitionProvider = FutureProvider<List<RecognitionEntry>>((ref) => ...);
+
+// Employee Profile Extensions (NEW — FR-EXCEL-006, 007, 008)
+final myTenureProvider = Provider<TenureInfo>((ref) => ...);            // computed from hire_date
+final mySafetyScoreProvider = FutureProvider<SafetyScore>((ref) => ...);
+final myAvailabilityPrefProvider = StateNotifierProvider<AvailabilityPrefNotifier, AvailabilityPref>((ref) => ...);
+
+// Hours Variance (NEW — FR-EXCEL-014, manager)
+final hoursVarianceProvider = FutureProvider.family<List<HoursVariance>, String>((ref, week) => ...);
+
 // Connectivity
 final connectivityProvider = StreamProvider<bool>((ref) => ...);
 final pendingSyncCountProvider = Provider<int>((ref) => ...);
@@ -1114,7 +1715,7 @@ State emitted to UI
 ```dart
 // Configured with:
 // - Base URL from environment config
-// - JWT interceptor (auto-attach token, handle 401 → refresh)
+// - Bearer token interceptor (auto-attach pizzasys token, handle 401 → re-login)
 // - Retry interceptor (1x retry on network error)
 // - Logging interceptor (debug only)
 // - Connectivity-aware (queue requests when offline)
@@ -1137,7 +1738,7 @@ State emitted to UI
 
 | Error | Behavior |
 |-------|----------|
-| 401 Unauthorized | Attempt token refresh; if fails → logout |
+| 401 Unauthorized | Redirect to login screen (token invalid/expired) |
 | 403 Forbidden | Show "Permission denied" snackbar |
 | 404 Not Found | Show "Not found" screen |
 | 422 Validation | Show field-level errors in form |
@@ -1198,6 +1799,7 @@ State emitted to UI
 |-----------------|-----------------|-------------------|
 | My Schedule | FR-MOB-001, FR-SCHED-001 | GET /my/shifts |
 | Shift Detail | FR-MOB-001, FR-SCHED-001 | GET /shifts/{id} |
+| My Station/Section | FR-MOB-001, FR-REST-001 | GET /my/station-assignment |
 | Available Shifts | FR-MOB-003, FR-SCHED-006 | GET /available-shifts, POST .../apply |
 | Shift Swap | FR-MOB-004, FR-SCHED-009 | POST /shift-swaps, POST .../respond |
 | Unavailability | FR-SCHED-010 | GET/POST /unavailability |
@@ -1206,7 +1808,11 @@ State emitted to UI
 | Kiosk Mode | FR-MOB-002, FR-TIME-002 | POST /time-entries/kiosk/clock-in |
 | Break Management | FR-MOB-002, FR-BREAK-001 | POST /time-entries/{id}/break/start, end |
 | Geofencing | FR-MOB-009, FR-TIME-008 | Validated server-side on clock-in |
+| Side Work Checklist | FR-MOB-007, FR-REST-002 | GET /my/sidework, POST .../complete |
 | My Timesheets | FR-TIME-003 | GET /my/timesheets |
+| Certification Wallet | FR-REST-003, FR-DOC-001 | GET /my/certifications, POST .../upload |
+| Training Progress | FR-REST-004 | GET /my/training-progress |
+| Tip Pool Summary | FR-REST-005 | GET /my/tip-pool-info |
 | Messaging | FR-MOB-005, FR-COMM-001 | GET/POST /conversations, /messages |
 | Newsfeed | FR-COMM-003 | GET /newsfeed-pages, /posts |
 | Announcements | FR-COMM-004 | GET /announcements |
@@ -1216,11 +1822,24 @@ State emitted to UI
 | Notification Preferences | FR-MOB-006 | GET/PATCH /notification-preferences |
 | Offline Schedule | FR-MOB-008 | Cached locally |
 | GPS Clock-in | FR-MOB-009, FR-TIME-008 | POST /time-entries/clock-in (with lat/lng) |
-| Biometric Auth | FR-MOB-010 | Local only (device biometrics) |
 | Dark Mode | FR-MOB-011 | N/A (client-side) |
 | Calendar Sync | FR-MOB-012, FR-SCHED-012 | GET /calendar/feed |
+| My Cross-Training | FR-EXCEL-009 | GET /my/cross-training |
+| Station Training Detail | FR-EXCEL-009 | GET /my/cross-training/{stationId} |
+| My Recognition | FR-EXCEL-017 | GET /my/recognition |
+| Tenure & Milestones | FR-EXCEL-008 | GET /my/tenure (computed from /my/profile) |
+| Safety Score | FR-EXCEL-007 | GET /my/safety-score |
+| Uniform Tracking | FR-EXCEL-006 | GET /my/uniform-status |
+| Availability Preference | FR-EXCEL-005 | GET/PATCH /my/availability-preference |
+| Schedule Print/Share | FR-EXCEL-019, FR-EXCEL-001 | GET /my/schedule/export |
+| Shift Type Badge | FR-EXCEL-001 | Included in GET /my/shifts response |
+| Configurable Week Start | FR-EXCEL-015 | GET /organizations/{id}/settings |
+| Manager: Cross-Training Matrix | FR-EXCEL-009 | GET /cross-training-matrix |
+| Manager: Issue Recognition | FR-EXCEL-017 | POST /employees/{id}/recognition |
+| Manager: Hours Variance | FR-EXCEL-014 | GET /reports/hours-variance |
+
 
 ---
 
 *End of Mobile Scope Document*  
-*Version 1.0 — March 23, 2026*
+*Version 1.2 — March 23, 2026*

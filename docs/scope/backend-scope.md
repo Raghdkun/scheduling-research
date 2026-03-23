@@ -1,10 +1,10 @@
 # Backend Scope Document
-# Employee Scheduling System — Laravel Microservice
+# Restaurant Shift Scheduling System — Laravel Microservice
 
-**Version:** 1.0  
+**Version:** 3.0  
 **Date:** March 23, 2026  
 **SRS Reference:** docs/srs/scheduling-srs.md  
-**Plan ID:** sched-2026-001  
+**Plan ID:** sched-2026-004  
 
 ---
 
@@ -30,10 +30,11 @@
 
 ### 1.1 Service Boundaries
 
-The Scheduling Microservice is a **self-contained Laravel application** responsible for all workforce scheduling, time tracking, communication, and labor management functionality. It:
+The Scheduling Microservice is a **Laravel microservice** responsible for all workforce scheduling, time tracking, communication, and labor management functionality. It:
 
-- **Owns**: Schedules, shifts, time entries, timesheets, messaging, tasks, documents, labor data, notifications
-- **Consumes**: Authentication (Central Auth via JWT), Employee lifecycle events (Hiring System via NATS)
+- **Owns**: Schedules, shifts, time entries, timesheets, messaging, tasks, documents, labor data, notifications, stations, sections, certifications, tip pools, training records, side work, peak hour rules
+- **Consumes**: Employee lifecycle events (Hiring System via NATS)
+- **Consumes**: Authentication via **pizzasys** (central auth service) — validates Bearer tokens using AuthTokenStoreScopeMiddleware
 - **Exposes**: RESTful API (JSON), WebSocket events (Laravel Echo), iCal feeds
 
 ### 1.2 Technology Stack
@@ -92,15 +93,40 @@ app/
 │   │   ├── Services/       (DocumentService)
 │   │   └── Jobs/           (DocumentExpirationAlertJob)
 │   ├── Employee/
-│   │   ├── Models/         (Employee, EmployeeLocation, EmployeePosition)
-│   │   ├── Services/       (EmployeeService, EmployeeSyncService)
+│   │   ├── Models/         (Employee, EmployeeLocation, EmployeePosition, AvailabilityPreference, UniformTracking)
+│   │   ├── Services/       (EmployeeService, EmployeeSyncService, TenureService)
 │   │   └── Events/         (EmployeeSynced, EmployeeDeactivated)
 │   ├── Organization/
 │   │   ├── Models/         (Organization, Location, Position, Geofence)
 │   │   └── Services/       (OrganizationService)
+│   ├── ShiftType/
+│   │   ├── Models/         (ShiftType, ShiftTypeCombination)
+│   │   └── Services/       (ShiftTypeService)
+│   ├── CrossTraining/
+│   │   ├── Models/         (CrossTrainingEntry)
+│   │   └── Services/       (CrossTrainingService)
+│   ├── Recognition/
+│   │   ├── Models/         (EmployeeRecognition)
+│   │   └── Services/       (RecognitionService)
+│   ├── Restaurant/
+│   │   ├── Models/         (Station, Section, ShiftAssignment, PeakHourRule, TipPoolGroup, SideWorkTemplate, SideWorkAssignment, ShiftSegment)
+│   │   ├── Services/       (StationService, SectionService, PeakCoverageService, TipPoolService, SideWorkService, SplitShiftService)
+│   │   ├── Actions/        (AssignStation, AssignSection, ValidatePeakCoverage, AutoAssignSideWork)
+│   │   ├── Events/         (StationUnstaffed, PeakCoverageInsufficient, SideWorkCompleted)
+│   │   └── Policies/       (StationPolicy, SectionPolicy, TipPoolPolicy)
+│   ├── Certification/
+│   │   ├── Models/         (EmployeeCertification)
+│   │   ├── Services/       (CertificationService)
+│   │   ├── Events/         (CertificationExpiring)
+│   │   └── Jobs/           (CheckExpiringCertificationsJob)
+│   ├── Training/
+│   │   ├── Models/         (TrainingRecord)
+│   │   ├── Services/       (TrainingService)
+│   │   ├── Events/         (TrainingCompleted)
+│   │   └── Jobs/           (CheckTrainingProgressJob)
 │   ├── Reporting/
-│   │   ├── Services/       (PayrollReportService, LaborReportService, AttendanceReportService)
-│   │   └── Exports/        (PayrollExport, TimesheetExport)
+│   │   ├── Services/       (LaborReportService, AttendanceReportService)
+│   │   └── Exports/        (TimesheetExport)
 │   ├── Notification/
 │   │   ├── Models/         (Notification, NotificationPreference)
 │   │   ├── Services/       (NotificationDispatcher)
@@ -108,14 +134,11 @@ app/
 │   │   └── Notifications/  (ShiftReminderNotification, SchedulePublishedNotification, etc.)
 │   └── Integration/
 │       ├── NATS/           (NATSSubscriber, EventHandlers)
-│       ├── POS/            (POSAdapter, ToastAdapter, SquareAdapter)
-│       ├── Payroll/        (PayrollAdapter, GustoAdapter)
 │       └── Calendar/       (ICalFeedGenerator)
 ├── Http/
 │   ├── Controllers/
 │   │   └── Api/V1/         (One controller per domain resource)
 │   ├── Middleware/
-│   │   ├── AuthenticateJWT.php
 │   │   ├── CheckRole.php
 │   │   ├── CheckPermission.php
 │   │   ├── EnsureOrganizationScope.php
@@ -139,48 +162,129 @@ app/
 
 ## 2. Authentication & Authorization
 
-### 2.1 JWT Validation Flow
+### 2.1 AuthTokenStoreScopeMiddleware (API Token Validation)
 
-```
-Request → AuthenticateJWT Middleware
-  1. Extract Bearer token from Authorization header
-  2. Validate JWT signature against Central Auth public key (JWKS endpoint)
-  3. Validate token expiry (exp claim)
-  4. Validate token issuer (iss claim matches Central Auth)
-  5. Validate token audience (aud claim includes scheduling service)
-  6. Extract claims: sub (user_id), org_id, roles[], permissions[]
-  7. Resolve Employee record from external_auth_id = sub
-  8. If Employee not found → auto-provision from JWT claims (first login)
-  9. Set Auth context: authenticated user + organization + roles
-  10. Continue to controller
-```
+Authentication is handled by **pizzasys** (central auth service). The scheduling service validates Bearer tokens by calling pizzasys's token introspection endpoint, following the **sensors-app** consumer pattern.
 
-### 2.2 JWT Claims Structure (Expected)
-
-```json
-{
-  "sub": "auth-user-uuid",
-  "iss": "https://auth.example.com",
-  "aud": ["scheduling-service"],
-  "exp": 1711200000,
-  "iat": 1711196400,
-  "org_id": "org-uuid",
-  "roles": ["admin"],
-  "permissions": ["schedule.create", "schedule.publish", "timesheet.approve"],
-  "name": "John Doe",
-  "email": "john@example.com"
-}
-```
-
-### 2.3 RBAC Middleware
+#### Middleware Registration
 
 ```php
-// Usage in routes:
-Route::middleware(['auth.jwt', 'role:admin,manager'])->group(function () {
+// bootstrap/app.php
+$middleware->alias([
+    'auth.token.store' => \App\Http\Middleware\AuthTokenStoreScopeMiddleware::class,
+]);
+```
+
+#### Token Validation Flow
+
+```
+1. Client sends request with Authorization: Bearer {token} header
+2. AuthTokenStoreScopeMiddleware extracts the Bearer token
+3. Middleware reads config/services.php auth_server block for pizzasys connection
+4. Middleware calls pizzasys POST /api/v1/auth/token-verify with ServiceClient credentials:
+   - Authorization: Bearer {service_call_token}
+   - Body: { service, token, method, path, route_name, store_context }
+5. pizzasys validates token (hash check, expiry check) and evaluates authorization rules
+6. pizzasys returns: { active, roles, permissions, user, ext: { authorized } }
+7. Middleware enforces: active=true AND ext.authorized=true
+8. On success: exposes user_id, roles, permissions, ext to downstream controllers via request attributes
+9. On failure: returns 401 (inactive/invalid token) or 403 (unauthorized)
+```
+
+#### Redis Caching
+
+Token verification results are cached in Redis to reduce load on pizzasys:
+- Cache key: SHA-256 hash of `service_name|token_hash|method|path|route_name|store_context`
+- Default TTL: 30 seconds (configurable via `AUTH_SERVER_CACHE_TTL`)
+
+#### Configuration (config/services.php)
+
+```php
+'auth_server' => [
+    'base_url'     => env('AUTH_SERVER_BASE_URL', 'http://pizzasys.local'),
+    'verify_path'  => env('AUTH_SERVER_VERIFY_PATH', '/api/v1/auth/token-verify'),
+    'service_name' => env('AUTH_SERVER_SERVICE_NAME', 'scheduling-service'),
+    'call_token'   => env('AUTH_SERVER_CALL_TOKEN', ''),
+    'timeout'      => (int) env('AUTH_SERVER_TIMEOUT', 3),
+    'retries'      => (int) env('AUTH_SERVER_RETRIES', 1),
+    'retry_ms'     => (int) env('AUTH_SERVER_RETRY_MS', 100),
+    'cache_ttl'    => (int) env('AUTH_SERVER_CACHE_TTL', 30),
+],
+```
+
+#### Environment Variables
+
+| Variable | Description | Default |
+|----------|------------|--------|
+| `AUTH_SERVER_BASE_URL` | pizzasys base URL | `http://pizzasys.local` |
+| `AUTH_SERVER_VERIFY_PATH` | Token verify endpoint path | `/api/v1/auth/token-verify` |
+| `AUTH_SERVER_SERVICE_NAME` | Service identity for pizzasys | `scheduling-service` |
+| `AUTH_SERVER_CALL_TOKEN` | ServiceClient Bearer token for pizzasys | (required) |
+| `AUTH_SERVER_TIMEOUT` | HTTP timeout in seconds | `3` |
+| `AUTH_SERVER_RETRIES` | Retry count on failure | `1` |
+| `AUTH_SERVER_RETRY_MS` | Delay between retries in ms | `100` |
+| `AUTH_SERVER_CACHE_TTL` | Redis cache TTL in seconds | `30` |
+
+### 2.2 User Management (Delegated to pizzasys)
+
+The scheduling service does **NOT** handle user registration, password management, or email verification. These are managed entirely by **pizzasys**.
+
+- **No registration endpoint** — users are created in pizzasys by administrators
+- **No password management** — password reset/change flows are handled by pizzasys OTP system
+- **No email verification** — managed by pizzasys
+- **Employee records** in the scheduling service are created via NATS employee lifecycle events from the hiring system
+- **Login** — clients (frontend/mobile) call pizzasys `POST /api/v1/auth/login` directly; the scheduling service never sees credentials
+
+### 2.3 RBAC — Roles from pizzasys, Enforced Locally
+
+Roles and permissions are managed in **pizzasys** using **Spatie Laravel Permission**. The scheduling service receives role/permission data in the token-verify response and enforces authorization locally via Laravel policies and gates. The scheduling service does **NOT** have its own Spatie Permission installation — it reads the role/permission arrays provided by pizzasys.
+
+#### Restaurant-Specific Roles
+
+| Role | Description | Typical Scope |
+|------|-------------|---------------|
+| Admin | System administrator, full access | Organization-wide |
+| General Manager | Overall restaurant management | All locations assigned |
+| FOH Manager | Front-of-house operations lead | Location-level FOH |
+| BOH Manager | Back-of-house operations lead | Location-level BOH |
+| Kitchen Manager | Kitchen operations and staffing | Location-level kitchen |
+| Shift Lead | On-shift supervision | Per-shift |
+| Server | FOH table service | Section-level |
+| Host | FOH seating and guest flow | Location-level FOH |
+| Bartender | Bar service | Station-level |
+| Barback | Bar support | Station-level |
+| Busser | Table clearing and reset | Section-level |
+| Food Runner | Food delivery from kitchen to table | Cross FOH/BOH |
+| Line Cook | Station-based cooking | Station-level |
+| Prep Cook | Prep work before service | Station-level |
+| Sous Chef | Kitchen second-in-command | Location-level kitchen |
+| Executive Chef | Kitchen lead | Location-level kitchen |
+| Dishwasher | Dish pit operations | Station-level |
+| Expo | Expeditor — coordinates orders between FOH and BOH | Cross FOH/BOH |
+
+#### Permission Groups
+
+| Group | Permissions |
+|-------|------------|
+| `scheduling.*` | `scheduling.view`, `scheduling.create`, `scheduling.publish`, `scheduling.edit`, `scheduling.delete`, `scheduling.auto-assign` |
+| `time-tracking.*` | `time-tracking.clock`, `time-tracking.view`, `time-tracking.edit`, `time-tracking.approve`, `time-tracking.flag` |
+| `communication.*` | `communication.message`, `communication.group-create`, `communication.announce`, `communication.newsfeed-post` |
+| `reports.*` | `reports.view`, `reports.export`, `reports.labor`, `reports.attendance` |
+| `settings.*` | `settings.organization`, `settings.locations`, `settings.roles`, `settings.integrations` |
+| `stations.*` | `stations.view`, `stations.manage`, `stations.assign` |
+| `sections.*` | `sections.view`, `sections.manage`, `sections.assign` |
+| `certifications.*` | `certifications.view`, `certifications.manage`, `certifications.verify` |
+| `training.*` | `training.view`, `training.manage`, `training.assign` |
+| `cross-training.*` | `cross-training.view`, `cross-training.manage` |
+| `recognition.*` | `recognition.view`, `recognition.create` |
+
+```php
+// Usage in routes (Spatie middleware):
+Route::middleware(['auth.token.store', 'role:Admin|General Manager|FOH Manager'])->group(function () {
     Route::post('/schedules', [ScheduleController::class, 'store']);
 });
 
-Route::middleware(['auth.jwt', 'permission:schedule.publish'])->group(function () {
+Route::middleware(['auth.token.store', 'permission:scheduling.publish'])->group(function () {
     Route::post('/schedules/{id}/publish', [ScheduleController::class, 'publish']);
 });
 ```
@@ -195,37 +299,36 @@ All queries are automatically scoped to the authenticated user's organization vi
 // Every model with org_id gets: ->where('org_id', auth()->user()->org_id)
 ```
 
-### 2.5 Permission Definitions
+### 2.5 Permission Matrix (Abridged)
 
-| Permission | Admin | Manager | Employee |
-|------------|-------|---------|----------|
-| `schedule.view` | ✅ | ✅ (own locations) | ✅ (own) |
-| `schedule.create` | ✅ | ✅ | ❌ |
-| `schedule.publish` | ✅ | ✅ | ❌ |
-| `shift.create` | ✅ | ✅ | ❌ |
-| `shift.claim` | ❌ | ❌ | ✅ |
-| `shift.swap` | ❌ | ❌ | ✅ (initiate) |
-| `shift.swap.approve` | ✅ | ✅ | ❌ |
-| `timeentry.clock` | ❌ | ✅ | ✅ |
-| `timesheet.view` | ✅ | ✅ (own locations) | ✅ (own) |
-| `timesheet.approve` | ✅ | ✅ | ❌ |
-| `timesheet.edit` | ✅ | ✅ | ❌ |
-| `leave.request` | ❌ | ❌ | ✅ |
-| `leave.approve` | ✅ | ✅ | ❌ |
-| `message.send` | ✅ | ✅ | ✅ |
-| `group.create` | ✅ | ✅ | ❌ |
-| `newsfeed.post` | ✅ | ✅ | ❌ |
-| `announcement.create` | ✅ | ✅ | ❌ |
-| `task.assign` | ✅ | ✅ | ❌ |
-| `task.complete` | ❌ | ❌ | ✅ |
-| `document.manage` | ✅ | ✅ | ✅ (own) |
-| `report.view` | ✅ | ✅ | ❌ |
-| `payroll.export` | ✅ | ✅ | ❌ |
-| `labor.manage` | ✅ | ✅ | ❌ |
-| `settings.manage` | ✅ | ❌ | ❌ |
-| `location.manage` | ✅ | ❌ | ❌ |
-| `geofence.manage` | ✅ | ❌ | ❌ |
-| `notification.manage` | ✅ (org defaults) | ✅ (own) | ✅ (own) |
+| Permission | Admin | General Manager | FOH/BOH/Kitchen Manager | Shift Lead | Server/Cook/etc. |
+|------------|-------|----------------|------------------------|------------|-----------------|
+| `scheduling.view` | ✅ | ✅ | ✅ (own locations) | ✅ (own shifts) | ✅ (own) |
+| `scheduling.create` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `scheduling.publish` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `time-tracking.clock` | ❌ | ✅ | ✅ | ✅ | ✅ |
+| `time-tracking.approve` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `stations.manage` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `stations.assign` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `sections.manage` | ✅ | ✅ | ✅ (FOH only) | ❌ | ❌ |
+| `sections.assign` | ✅ | ✅ | ✅ (FOH only) | ✅ | ❌ |
+| `certifications.manage` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `certifications.verify` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `training.manage` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `training.assign` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `communication.announce` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `reports.view` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `settings.organization` | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+### 2.6 Service-to-Service Authentication
+
+The scheduling service authenticates with pizzasys for token verification using a **ServiceClient** identity:
+
+- **ServiceClient registration**: scheduling is registered as a service client in pizzasys with a unique name (`scheduling-service`)
+- **Token format**: `base64(random_bytes(48))` — stored as SHA-256 hash in pizzasys, plaintext in scheduling's `.env` (`AUTH_SERVER_CALL_TOKEN`)
+- **Token rotation**: rotate via pizzasys admin API; update scheduling's environment variable
+- **Authentication flow**: scheduling sends its ServiceClient token as `Authorization: Bearer {call_token}` when calling `/api/v1/auth/token-verify`
+- pizzasys validates the service caller via `ServiceCallerAuthenticator` (checks Bearer token hash + service name + is_active + expiry)
 
 ---
 
@@ -537,20 +640,13 @@ All queries are automatically scoped to the authenticated user's organization vi
 |--------|-----|-------------|------|---------|
 | GET | `/api/v1/reports/payroll` | Generate payroll report | Admin, Manager | FR-REPORT-001 |
 | GET | `/api/v1/reports/labor` | Generate labor cost report | Admin, Manager | FR-REPORT-002 |
-| GET | `/api/v1/reports/sales` | Generate sales/revenue report | Admin, Manager | FR-REPORT-003 |
 | GET | `/api/v1/reports/attendance` | Generate attendance report | Admin, Manager | FR-REPORT-004 |
 | POST | `/api/v1/reports/export` | Export report as CSV/PDF (async job) | Admin, Manager | FR-REPORT-001 |
 | GET | `/api/v1/reports/exports/{id}` | Download exported report | Admin, Manager | FR-REPORT-001 |
 
-### 3.27 Payroll Export
+### 3.27 Payroll Integration (Future Phase)
 
-| Method | URI | Description | Auth | SRS Ref |
-|--------|-----|-------------|------|---------|
-| POST | `/api/v1/payroll/export` | Export timesheets for payroll (CSV/JSON) | Admin, Manager | FR-PAY-001 |
-| POST | `/api/v1/payroll/sync/{provider}` | Sync with payroll provider (Gusto, Toast) | Admin | FR-PAY-001 |
-| GET | `/api/v1/payroll/exports` | List export history | Admin, Manager | FR-PAY-001 |
-| GET | `/api/v1/payroll/pay-periods` | Get pay period configuration | Admin | FR-PAY-002 |
-| PATCH | `/api/v1/payroll/pay-periods` | Update pay period config | Admin | FR-PAY-002 |
+> **Note:** Payroll integration will be handled via a third-party API in a future phase. The system will expose approved timesheet data through standard API endpoints. No payroll-specific export or sync endpoints are included in this version.
 
 ### 3.28 Notifications
 
@@ -596,6 +692,161 @@ All queries are automatically scoped to the authenticated user's organization vi
 | GET | `/api/v1/dashboard/manager` | Manager dashboard summary (today's coverage, pending approvals, alerts) | Admin, Manager | — |
 | GET | `/api/v1/dashboard/employee` | Employee dashboard (today's shift, tasks, notifications) | Employee | — |
 
+### 3.33 Authentication Endpoints
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| POST | `/api/v1/auth/register` | Register a new user account | Public | FR-AUTH-001 |
+| POST | `/api/v1/auth/login` | Login with email/password | Public | FR-AUTH-001 |
+| POST | `/api/v1/auth/logout` | Logout (invalidate session/token) | Authenticated | FR-AUTH-001 |
+| POST | `/api/v1/auth/forgot-password` | Request password reset email | Public | FR-AUTH-002 |
+| POST | `/api/v1/auth/reset-password` | Reset password with token | Public | FR-AUTH-002 |
+| POST | `/api/v1/auth/verify-email` | Verify email address | Public (signed URL) | FR-AUTH-003 |
+| GET | `/api/v1/auth/user` | Get authenticated user profile | Authenticated | FR-AUTH-001 |
+| PUT | `/api/v1/auth/user` | Update authenticated user profile | Authenticated | FR-AUTH-001 |
+| POST | `/api/v1/auth/tokens` | Create API token (for mobile clients) | Authenticated | FR-AUTH-004 |
+| DELETE | `/api/v1/auth/tokens/{token}` | Revoke a specific API token | Authenticated | FR-AUTH-004 |
+
+### 3.34 Stations Management
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/locations/{location}/stations` | List stations for a location | Any (authenticated) | FR-REST-001 |
+| POST | `/api/v1/locations/{location}/stations` | Create a station | Admin, General Manager, BOH/Kitchen Manager | FR-REST-001 |
+| GET | `/api/v1/stations/{station}` | Get station details | Any (authenticated) | FR-REST-001 |
+| PUT | `/api/v1/stations/{station}` | Update a station | Admin, General Manager, BOH/Kitchen Manager | FR-REST-001 |
+| DELETE | `/api/v1/stations/{station}` | Delete a station | Admin, General Manager | FR-REST-001 |
+| POST | `/api/v1/stations/{station}/assign` | Assign employee to station for a shift | Admin, Manager, Shift Lead | FR-REST-002 |
+
+### 3.35 Sections Management (FOH)
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/locations/{location}/sections` | List sections for a location | Any (authenticated) | FR-REST-003 |
+| POST | `/api/v1/locations/{location}/sections` | Create a section | Admin, General Manager, FOH Manager | FR-REST-003 |
+| GET | `/api/v1/sections/{section}` | Get section details | Any (authenticated) | FR-REST-003 |
+| PUT | `/api/v1/sections/{section}` | Update a section | Admin, General Manager, FOH Manager | FR-REST-003 |
+| DELETE | `/api/v1/sections/{section}` | Delete a section | Admin, General Manager | FR-REST-003 |
+| POST | `/api/v1/sections/{section}/assign` | Assign server to section for a shift | Admin, Manager, Shift Lead | FR-REST-004 |
+| GET | `/api/v1/sections/{section}/tables` | Get table layout for section | Any (authenticated) | FR-REST-003 |
+
+### 3.36 Food Safety Certifications
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/employees/{employee}/certifications` | List employee certifications | Admin, Manager, Self | FR-REST-005 |
+| POST | `/api/v1/employees/{employee}/certifications` | Add a certification record | Admin, Manager | FR-REST-005 |
+| PUT | `/api/v1/certifications/{certification}` | Update a certification | Admin, Manager | FR-REST-005 |
+| DELETE | `/api/v1/certifications/{certification}` | Delete a certification | Admin, Manager | FR-REST-005 |
+| GET | `/api/v1/certifications/expiring` | All certifications expiring soon (org-wide) | Admin, Manager | FR-REST-006 |
+| GET | `/api/v1/certifications/expired` | All expired certifications (org-wide) | Admin, Manager | FR-REST-006 |
+| POST | `/api/v1/certifications/{certification}/verify` | Manager verifies a certification | Admin, Manager | FR-REST-007 |
+
+### 3.37 Side Work
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/locations/{location}/side-work-templates` | List side work templates for a location | Admin, Manager, Shift Lead | FR-REST-008 |
+| POST | `/api/v1/locations/{location}/side-work-templates` | Create a side work template | Admin, Manager | FR-REST-008 |
+| PUT | `/api/v1/side-work-templates/{template}` | Update a side work template | Admin, Manager | FR-REST-008 |
+| DELETE | `/api/v1/side-work-templates/{template}` | Delete a side work template | Admin, Manager | FR-REST-008 |
+| GET | `/api/v1/shifts/{shift}/side-work` | Get side work for a specific shift | Any (authenticated) | FR-REST-009 |
+| POST | `/api/v1/shifts/{shift}/side-work/complete` | Mark side work task complete | Employee (assigned) | FR-REST-009 |
+
+### 3.38 Peak Hour Rules
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/locations/{location}/peak-rules` | List peak hour rules for a location | Admin, Manager | FR-REST-010 |
+| POST | `/api/v1/locations/{location}/peak-rules` | Create a peak hour rule | Admin, Manager | FR-REST-010 |
+| PUT | `/api/v1/peak-rules/{rule}` | Update a peak hour rule | Admin, Manager | FR-REST-010 |
+| DELETE | `/api/v1/peak-rules/{rule}` | Delete a peak hour rule | Admin, Manager | FR-REST-010 |
+| GET | `/api/v1/locations/{location}/peak-rules/coverage-check` | Validate schedule coverage against peak rules | Admin, Manager | FR-REST-011 |
+
+### 3.39 Tip Pool Configuration
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/locations/{location}/tip-pools` | List tip pool groups for a location | Admin, Manager | FR-REST-012 |
+| POST | `/api/v1/locations/{location}/tip-pools` | Create a tip pool group | Admin, Manager | FR-REST-012 |
+| PUT | `/api/v1/tip-pools/{pool}` | Update a tip pool group | Admin, Manager | FR-REST-012 |
+| DELETE | `/api/v1/tip-pools/{pool}` | Delete a tip pool group | Admin, Manager | FR-REST-012 |
+| GET | `/api/v1/tip-pools/{pool}/shifts` | List shifts belonging to this tip pool | Admin, Manager | FR-REST-012 |
+
+### 3.40 Training & Onboarding
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/employees/{employee}/training` | List training records for employee | Admin, Manager, Self | FR-REST-013 |
+| POST | `/api/v1/employees/{employee}/training` | Create a training record | Admin, Manager | FR-REST-013 |
+| PUT | `/api/v1/training/{record}` | Update a training record | Admin, Manager | FR-REST-013 |
+| GET | `/api/v1/training/in-progress` | All active training across org | Admin, Manager | FR-REST-014 |
+| POST | `/api/v1/shifts/{shift}/mark-training` | Mark a shift as a training shift | Admin, Manager | FR-REST-014 |
+
+### 3.41 Split Shifts
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| POST | `/api/v1/shifts/split` | Create a split shift (multi-segment) | Admin, Manager | FR-REST-015 |
+| GET | `/api/v1/shifts/{shift}/segments` | Get segments of a split shift | Any (authenticated) | FR-REST-015 |
+
+### 3.42 Shift Types
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/shift-types` | List shift types for org | Admin, Manager | FR-EXCEL-001 |
+| POST | `/api/v1/shift-types` | Create a shift type | Admin | FR-EXCEL-001 |
+| PATCH | `/api/v1/shift-types/{id}` | Update a shift type | Admin | FR-EXCEL-001 |
+| DELETE | `/api/v1/shift-types/{id}` | Delete a shift type | Admin | FR-EXCEL-001 |
+
+### 3.43 Cross-Training
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/cross-training` | Get cross-training matrix (filterable by location, station, employee) | Admin, Manager | FR-EXCEL-009 |
+| POST | `/api/v1/cross-training` | Add cross-training entry | Admin, Manager | FR-EXCEL-009 |
+| PATCH | `/api/v1/cross-training/{id}` | Update proficiency level | Admin, Manager | FR-EXCEL-009 |
+| DELETE | `/api/v1/cross-training/{id}` | Remove cross-training entry | Admin, Manager | FR-EXCEL-009 |
+| GET | `/api/v1/employees/{id}/cross-training` | Get employee's cross-training profile | Admin, Manager, Self | FR-EXCEL-009 |
+
+### 3.44 Employee Recognition
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/employees/{id}/recognitions` | List recognitions for employee | Admin, Manager, Self | FR-EXCEL-017 |
+| POST | `/api/v1/employees/{id}/recognitions` | Create recognition entry | Admin, Manager, Shift Lead | FR-EXCEL-017 |
+| GET | `/api/v1/recognitions` | List all recognitions (filter: type, date, employee) | Admin, Manager | FR-EXCEL-017 |
+
+### 3.45 Availability Preferences
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/employees/{id}/availability-preference` | Get employee's availability preference | Admin, Manager, Self | FR-EXCEL-005 |
+| PUT | `/api/v1/employees/{id}/availability-preference` | Set/update availability preference | Admin, Manager, Self | FR-EXCEL-005 |
+
+### 3.46 Employee Extensions
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/employees/{id}/tenure` | Get tenure info + milestones | Admin, Manager, Self | FR-EXCEL-008 |
+| GET | `/api/v1/employees/{id}/safety-score` | Get safety score history | Admin, Manager, Self | FR-EXCEL-007 |
+| PATCH | `/api/v1/employees/{id}/safety-score` | Update safety score | Admin, Manager | FR-EXCEL-007 |
+| GET | `/api/v1/employees/{id}/uniform` | Get uniform tracking info | Admin, Manager, Self | FR-EXCEL-006 |
+| PATCH | `/api/v1/employees/{id}/uniform` | Update uniform tracking | Admin, Manager | FR-EXCEL-006 |
+
+### 3.47 Schedule Export
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| GET | `/api/v1/schedules/{id}/print` | Get printable schedule (HTML or PDF) | Admin, Manager | FR-EXCEL-019 |
+| GET | `/api/v1/schedules/{id}/coverage-chart` | Get position coverage timeline data | Admin, Manager | FR-EXCEL-020 |
+
+### 3.48 Attendance Extensions
+
+| Method | URI | Description | Auth | SRS Ref |
+|--------|-----|-------------|------|---------|
+| PATCH | `/api/v1/attendance/{id}/classify` | Classify absence as excused/unexcused | Admin, Manager | FR-EXCEL-016 |
+
 ### API Conventions
 
 - **Pagination**: `?page=1&per_page=25` (default 25, max 100)
@@ -637,6 +888,8 @@ CREATE TABLE locations (
     lng DECIMAL(11, 8),
     timezone VARCHAR(50),
     settings JSONB DEFAULT '{}',
+    operating_hours JSONB DEFAULT '{}',
+    week_start_day VARCHAR(3) DEFAULT 'mon' CHECK (week_start_day IN ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')),
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMP NULL,
@@ -653,6 +906,11 @@ CREATE TABLE positions (
     color VARCHAR(7) DEFAULT '#3498db',
     default_wage DECIMAL(10, 2),
     skills JSONB DEFAULT '[]',
+    base_pay_rate DECIMAL(8,2),
+    performance_pay_rate DECIMAL(8,2),
+    max_weekly_hours INT,
+    hierarchy_level INT,
+    hierarchy_code VARCHAR(10),
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMP NULL,
@@ -666,11 +924,12 @@ CREATE TABLE positions (
 CREATE TABLE employees (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     org_id UUID NOT NULL REFERENCES organizations(id),
-    external_auth_id VARCHAR(255) UNIQUE NOT NULL,
     hiring_system_id VARCHAR(255),
     first_name VARCHAR(100) NOT NULL,
     last_name VARCHAR(100) NOT NULL,
     email VARCHAR(255) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    email_verified_at TIMESTAMP,
     phone VARCHAR(20),
     avatar_url TEXT,
     pay_type VARCHAR(10) NOT NULL DEFAULT 'hourly' CHECK (pay_type IN ('hourly', 'salary')),
@@ -680,11 +939,19 @@ CREATE TABLE employees (
     role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'manager', 'employee')),
     status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'pending')),
     hire_date DATE,
+    safety_score DECIMAL(3,1),
+    tax_classification VARCHAR(10) DEFAULT 'W2' CHECK (tax_classification IN ('W2', '1099')),
+    employment_type VARCHAR(5) DEFAULT 'FT' CHECK (employment_type IN ('FT', 'PT')),
+    desired_weekly_hours INT,
+    date_of_birth DATE,
+    family_status VARCHAR(50),
+    has_vehicle BOOLEAN DEFAULT false,
+    is_new_team_member BOOLEAN DEFAULT false,
+    new_member_since DATE,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMP NULL,
     INDEX idx_employees_org (org_id),
-    INDEX idx_employees_auth (external_auth_id),
     INDEX idx_employees_hiring (hiring_system_id),
     INDEX idx_employees_status (org_id, status),
     UNIQUE(org_id, email)
@@ -747,6 +1014,7 @@ CREATE TABLE shifts (
     notes TEXT,
     color VARCHAR(7),
     tags JSONB DEFAULT '[]',
+    shift_type_id UUID REFERENCES shift_types(id),
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     INDEX idx_shifts_schedule (schedule_id),
@@ -841,6 +1109,7 @@ CREATE TABLE time_entries (
     approved_by UUID REFERENCES employees(id),
     approved_at TIMESTAMP,
     notes TEXT,
+    is_voluntary BOOLEAN DEFAULT false,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     INDEX idx_time_entries_employee (employee_id, clock_in_at),
@@ -897,6 +1166,7 @@ CREATE TABLE leave_requests (
     reviewer_id UUID REFERENCES employees(id),
     reviewed_at TIMESTAMP,
     review_notes TEXT,
+    absence_type VARCHAR(20) CHECK (absence_type IN ('excused', 'unexcused')),
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     INDEX idx_leave_employee (employee_id),
@@ -984,7 +1254,270 @@ CREATE TABLE messages (
 
 *All follow the same pattern as defined in the SRS Data Model (Section 6). Full SQL definitions follow the same conventions above with appropriate indexes, constraints, and foreign keys.*
 
-### 4.2 Key Indexes Strategy
+### 4.2 Restaurant-Specific Tables
+
+#### stations
+```sql
+CREATE TABLE stations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    location_id UUID NOT NULL REFERENCES locations(id),
+    name VARCHAR(100) NOT NULL,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('foh', 'boh')),
+    description TEXT,
+    display_order INTEGER DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(location_id, name)
+);
+```
+
+#### sections
+```sql
+CREATE TABLE sections (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    location_id UUID NOT NULL REFERENCES locations(id),
+    name VARCHAR(100) NOT NULL,
+    table_count INTEGER DEFAULT 0,
+    seat_capacity INTEGER DEFAULT 0,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(location_id, name)
+);
+```
+
+#### shift_assignments
+```sql
+CREATE TABLE shift_assignments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shift_id UUID NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    station_id UUID REFERENCES stations(id),
+    section_id UUID REFERENCES sections(id),
+    assigned_at TIMESTAMP DEFAULT NOW(),
+    assigned_by UUID REFERENCES employees(id),
+    CHECK (station_id IS NOT NULL OR section_id IS NOT NULL)
+);
+```
+
+#### employee_certifications
+```sql
+CREATE TABLE employee_certifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    certification_type VARCHAR(50) NOT NULL,
+    certification_name VARCHAR(200) NOT NULL,
+    issued_date DATE NOT NULL,
+    expiry_date DATE,
+    document_url VARCHAR(500),
+    verified_by UUID REFERENCES employees(id),
+    verified_at TIMESTAMP,
+    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'expired', 'revoked')),
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+#### side_work_templates
+```sql
+CREATE TABLE side_work_templates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    location_id UUID NOT NULL REFERENCES locations(id),
+    role VARCHAR(50) NOT NULL,
+    shift_type VARCHAR(20) NOT NULL CHECK (shift_type IN ('opening', 'mid', 'closing')),
+    tasks JSONB NOT NULL DEFAULT '[]',
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+#### side_work_assignments
+```sql
+CREATE TABLE side_work_assignments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shift_id UUID NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    template_id UUID REFERENCES side_work_templates(id),
+    tasks_snapshot JSONB NOT NULL,
+    completed_tasks JSONB DEFAULT '[]',
+    completed_at TIMESTAMP,
+    verified_by UUID REFERENCES employees(id),
+    created_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+#### tip_pool_groups
+```sql
+CREATE TABLE tip_pool_groups (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    location_id UUID NOT NULL REFERENCES locations(id),
+    name VARCHAR(100) NOT NULL,
+    eligible_positions JSONB NOT NULL DEFAULT '[]',
+    distribution_method VARCHAR(30) DEFAULT 'equal' CHECK (distribution_method IN ('equal', 'hours_based', 'points_based')),
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+#### peak_hour_rules
+```sql
+CREATE TABLE peak_hour_rules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    location_id UUID NOT NULL REFERENCES locations(id),
+    day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    min_foh_staff INTEGER DEFAULT 0,
+    min_boh_staff INTEGER DEFAULT 0,
+    min_per_station JSONB DEFAULT '{}',
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+#### training_records
+```sql
+CREATE TABLE training_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    position VARCHAR(50) NOT NULL,
+    station_id UUID REFERENCES stations(id),
+    trainer_id UUID REFERENCES employees(id),
+    shift_id UUID REFERENCES shifts(id),
+    started_at TIMESTAMP NOT NULL,
+    completed_at TIMESTAMP,
+    status VARCHAR(20) DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed', 'failed', 'cancelled')),
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+#### shift_segments
+```sql
+CREATE TABLE shift_segments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shift_id UUID NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    segment_number SMALLINT NOT NULL,
+    start_time TIMESTAMP NOT NULL,
+    end_time TIMESTAMP NOT NULL,
+    is_paid BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    CHECK (end_time > start_time)
+);
+```
+
+### 4.3 Excel-Derived Feature Tables
+
+#### shift_types
+```sql
+CREATE TABLE shift_types (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id),
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(10) NOT NULL,
+    time_range_start TIME NOT NULL,
+    time_range_end TIME NOT NULL,
+    display_order INT DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    INDEX idx_shift_types_org (org_id),
+    UNIQUE(org_id, code)
+);
+-- FR-EXCEL-001: Named shift types (X1/X2/X3/X4) with defined time ranges
+```
+
+#### shift_type_combinations
+```sql
+CREATE TABLE shift_type_combinations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id),
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(20) NOT NULL,
+    shift_type_ids JSONB NOT NULL DEFAULT '[]',
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(org_id, code)
+);
+-- FR-EXCEL-001: Combination shift types (X1/2, X2/3, etc.)
+```
+
+#### cross_training_entries
+```sql
+CREATE TABLE cross_training_entries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    station_id UUID NOT NULL REFERENCES stations(id),
+    proficiency_level INT NOT NULL CHECK (proficiency_level BETWEEN 1 AND 5),
+    certified_at TIMESTAMP,
+    certified_by UUID REFERENCES employees(id),
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    INDEX idx_cross_training_employee (employee_id),
+    INDEX idx_cross_training_station (station_id),
+    UNIQUE(employee_id, station_id)
+);
+-- FR-EXCEL-009: Cross-training matrix with proficiency scoring per station
+```
+
+#### employee_recognitions
+```sql
+CREATE TABLE employee_recognitions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    type VARCHAR(5) NOT NULL CHECK (type IN ('O', 'P', 'A', 'G', 'SA', 'W', 'CDV')),
+    issued_by UUID REFERENCES employees(id),
+    issued_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    notes TEXT,
+    related_shift_id UUID REFERENCES shifts(id),
+    created_at TIMESTAMP DEFAULT NOW(),
+    INDEX idx_recognitions_employee (employee_id),
+    INDEX idx_recognitions_type (type)
+);
+-- FR-EXCEL-017: Employee recognition tracking (Outstanding, Positive, etc.)
+```
+
+#### availability_preferences
+```sql
+CREATE TABLE availability_preferences (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    preference_code VARCHAR(5) NOT NULL CHECK (preference_code IN ('OA', 'AM', 'PM', 'SS')),
+    notes TEXT,
+    effective_from DATE NOT NULL,
+    effective_to DATE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    INDEX idx_avail_pref_employee (employee_id),
+    INDEX idx_avail_pref_dates (effective_from, effective_to)
+);
+-- FR-EXCEL-005: Structured availability preference codes
+```
+
+#### uniform_tracking
+```sql
+CREATE TABLE uniform_tracking (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id UUID NOT NULL REFERENCES employees(id),
+    issued BOOLEAN DEFAULT false,
+    shirt_count INT DEFAULT 0,
+    issued_at DATE,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(employee_id)
+);
+-- FR-EXCEL-006: Uniform issuance and tracking per employee
+```
+
+### 4.4 Key Indexes Strategy
 
 | Table | Index | Purpose |
 |-------|-------|---------|
@@ -998,6 +1531,21 @@ CREATE TABLE messages (
 | notifications | `(recipient_id, status, created_at DESC)` | User notification inbox |
 | leave_requests | `(employee_id, status)` | Employee leave history |
 | audit_logs | `(org_id, entity_type, entity_id)` | Audit trail lookup |
+| stations | `(location_id, is_active)` | Active stations per location |
+| sections | `(location_id, is_active)` | Active sections per location |
+| shift_assignments | `(shift_id, employee_id)` | Assignment lookup per shift |
+| employee_certifications | `(employee_id, status)` | Employee certification status |
+| employee_certifications | `(expiry_date, status)` | Expiring certification alerts |
+| peak_hour_rules | `(location_id, day_of_week)` | Peak rules per location/day |
+| training_records | `(employee_id, status)` | Active training per employee |
+| side_work_assignments | `(shift_id, employee_id)` | Side work per shift |
+| shift_segments | `(shift_id, segment_number)` | Split shift segment ordering |
+| shift_types | `(org_id, is_active)` | Active shift types per org |
+| cross_training_entries | `(employee_id, station_id)` | Cross-training lookup |
+| cross_training_entries | `(station_id, proficiency_level)` | Station coverage by proficiency |
+| employee_recognitions | `(employee_id, issued_at)` | Recognition history per employee |
+| availability_preferences | `(employee_id, effective_from)` | Active preference lookup |
+| uniform_tracking | `(employee_id)` | Uniform status per employee |
 
 ---
 
@@ -1097,6 +1645,13 @@ NATS_DURABLE_NAME=scheduling-consumer
 | `NoShowDetected` | Employee missed shift | NotifyManager, LogAttendance |
 | `LateArrivalDetected` | Employee clocked in late | NotifyManager, LogAttendance |
 | `EmployeeSyncedFromHiring` | NATS event processed | LogSync, NotifyAdmin |
+| `CertificationExpiring` | Certification within 30/60/90 days of expiry | NotifyEmployee, NotifyManager |
+| `PeakCoverageInsufficient` | Published schedule has insufficient peak coverage | AlertSchedulingManagers |
+| `SideWorkCompleted` | Employee marks all side work tasks complete | TriggerVerificationRequest (Shift Lead) |
+| `TrainingCompleted` | Training record marked complete | UnlockPosition, NotifyManager, NotifyEmployee |
+| `StationUnstaffed` | Published schedule has unstaffed station during operating hours | AlertSchedulingManagers |
+| `CrossTrainingUpdated` | Cross-training entry added/changed | InvalidateCrossTrainingCache |
+| `RecognitionAwarded` | Employee recognition created | NotifyEmployee, LogRecognition |
 
 ### 6.2 Event Dispatching
 
@@ -1132,6 +1687,12 @@ class NotifySchedulePublished implements ShouldQueue
 | `org:{id}:positions` | Position list | 1 hour | On position CRUD |
 | `employee:{id}:unread_count` | Unread notification count | Live (event-driven) | On new notification / read |
 | `org:{id}:holidays` | Holiday list | 24 hours | On holiday CRUD |
+| `location:{id}:stations` | Station list for location | 1 hour | On station CRUD |
+| `location:{id}:sections` | Section list for location | 1 hour | On section CRUD |
+| `location:{id}:peak_rules` | Peak hour rules for location | 1 hour | On peak rule CRUD |
+| `location:{id}:tip_pools` | Tip pool groups for location | 1 hour | On tip pool CRUD |
+| `org:{id}:shift_types` | Shift type list for org | 1 hour | On shift type CRUD |
+| `location:{id}:cross_training` | Cross-training matrix for location | 30 min | On cross-training entry CRUD |
 
 ### 7.2 Invalidation Pattern
 
@@ -1171,7 +1732,10 @@ Cache::tags(['employee:{id}'])->flush(); // Flush all caches for employee
 | `AccruePTO` | scheduled | Scheduled (per accrual period) | Calculate and credit PTO |
 | `CheckDocumentExpirations` | scheduled | Scheduled (daily) | Alert on expiring documents |
 | `PublishScheduleNotify` | default | SchedulePublished event | Notify all employees of new schedule |
-| `SyncPOSData` | default | Scheduled / manual | Import POS sales data |
+| `CheckExpiringCertifications` | scheduled | Scheduled (daily) | Alert on expiring certifications (30/60/90 day) |
+| `ValidatePeakCoverage` | scheduled | Scheduled (daily) | Validate next 7 days peak hour staffing |
+| `AutoAssignSideWork` | default | Schedule published | Auto-assign side work when shifts published |
+| `CheckTrainingProgress` | scheduled | Scheduled (weekly) | Check training progress and send reminders |
 | `CleanupExpiredAnnouncements` | scheduled | Scheduled (daily) | Deactivate expired announcements |
 
 ### 8.3 Scheduled Commands (cron)
@@ -1188,6 +1752,10 @@ Cache::tags(['employee:{id}'])->flush(); // Flush all caches for employee
 | `shift-reminder:send` | Every 15 minutes | Send upcoming shift reminders |
 | `pto:accrue` | Per org pay period config | Run PTO accrual job |
 | `documents:check-expiry` | Daily at 8:00 AM | Check for expiring documents |
+| `certification:check-expiring` | Daily at 8:00 AM | Check for expiring certifications (30/60/90 day alerts) |
+| `peak-coverage:validate` | Daily at 6:00 AM | Validate next 7 days' peak hour coverage |
+| `side-work:auto-assign` | On schedule publish | Auto-assign side work when shifts are published |
+| `training:check-progress` | Weekly (Monday 9 AM) | Check training progress and send reminders |
 | `announcements:cleanup` | Daily at midnight | Deactivate expired announcements |
 | `reports:cleanup` | Weekly | Remove old exported report files |
 
@@ -1280,7 +1848,7 @@ Deep Link: /schedule/shift/{shift_id}
 | Measure | Implementation |
 |---------|---------------|
 | CORS | Configured per environment (whitelist frontend domains) |
-| CSRF | Not needed for API-only (JWT auth); validate Origin header |
+| CSRF | Not applicable — all API auth uses Bearer tokens validated via AuthTokenStoreScopeMiddleware; no cookie-based auth |
 | Input validation | Laravel Form Requests on every endpoint |
 | SQL injection | Eloquent ORM (parameterized queries) |
 | XSS | JSON responses (no HTML rendering); sanitize stored text |
@@ -1345,14 +1913,37 @@ Deep Link: /schedule/shift/{shift_id}
 | Leave/PTO | Leave Requests, PTO | FR-SCHED-007, FR-PTO-001, -002 |
 | Tasks | Tasks, Templates | FR-TASK-001, -002 |
 | Documents | Documents | FR-DOC-001, -002, -003 |
-| Payroll | Payroll Export | FR-PAY-001, -002 |
 | Reports | Reports | FR-REPORT-001, -002, -003, -004 |
 | Notifications | Notifications | All NOTIF-001 through NOTIF-033 |
 | Integrations | Integrations | FR-INT-001 through FR-INT-007 |
 | Compliance | Break Rules, OT Rules, Holidays | FR-COMP-001, -002, -003, -004 |
 | Alarms/Reminders | (via scheduled jobs + notifications) | FR-SCHED-004, -005 |
+| Authentication | Auth Endpoints | FR-AUTH-001, -002, -003, -004 |
+| Stations | Stations Management | FR-REST-001, -002 |
+| Sections (FOH) | Sections Management | FR-REST-003, -004 |
+| Certifications | Food Safety Certifications | FR-REST-005, -006, -007 |
+| Side Work | Side Work Templates & Assignments | FR-REST-008, -009 |
+| Peak Hour Rules | Peak Hour Rules & Coverage | FR-REST-010, -011 |
+| Tip Pools | Tip Pool Configuration | FR-REST-012 |
+| Training | Training & Onboarding | FR-REST-013, -014 |
+| Split Shifts | Split Shift Segments | FR-REST-015 |
+| Shift Types | Shift Types CRUD | FR-EXCEL-001 |
+| Cross-Training | Cross-Training Matrix | FR-EXCEL-009 |
+| Availability Preferences | Availability Preference | FR-EXCEL-005 |
+| Uniform Tracking | Employee Uniform | FR-EXCEL-006 |
+| Safety Scores | Employee Safety Score | FR-EXCEL-007 |
+| Tenure | Employee Tenure & Milestones | FR-EXCEL-008 |
+| Voluntary Overtime | Time Entry Extensions | FR-EXCEL-013 |
+| Employee Classification | Employee Extensions (FT/PT, W2/1099) | FR-EXCEL-004, FR-EXCEL-014 |
+| Absence Classification | Attendance Extensions | FR-EXCEL-016 |
+| Recognition | Employee Recognition | FR-EXCEL-017 |
+| Schedule Export | Printable Schedule, Coverage Chart | FR-EXCEL-019, FR-EXCEL-020 |
+| Dual-Rate Pay | Position Pay Rates | FR-EXCEL-002, FR-EXCEL-003 |
+| Position Hierarchy | Position Hierarchy Levels | FR-EXCEL-002 |
+| Operating Hours | Location Extensions | FR-EXCEL-011, FR-EXCEL-015 |
+| Payroll | (Future phase — third-party API) | Deferred |
 
 ---
 
 *End of Backend Scope Document*
-*Version 1.0 — March 23, 2026*
+*Version 3.0 — March 23, 2026*

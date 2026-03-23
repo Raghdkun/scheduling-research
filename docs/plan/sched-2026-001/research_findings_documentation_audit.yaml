@@ -1,0 +1,990 @@
+plan_id: sched-2026-001
+objective: |
+  Audit all existing documentation files to identify every section, reference, and mention that needs
+  to be removed or updated based on new requirements: (1) Remove POS, (2) Remove Central Auth,
+  (3) Simplify payroll to brief 3rd-party mention, (4) Focus on restaurant scheduling,
+  (5) Prioritize backend + frontend, (6) Deprioritize mobile, (7) Add restaurant-specific features.
+focus_area: documentation-audit
+created_at: "2026-03-24"
+created_by: "gem-researcher"
+status: completed
+
+tldr: |
+  - 6 documentation files audited (~7500+ total lines). POS references span all 5 scope/SRS docs plus plan.yaml; Central Auth is deeply embedded in backend auth (Section 2), integration-architecture (Section 2), mobile auth (Section 4), and SRS (Sections 2, 7.1, 10). Payroll has dedicated sections in SRS (4.10), backend (3.27), and integration-architecture (Section 6).
+  - 23 FR-xxx requirement IDs directly affected: 4 POS IDs to REMOVE (FR-INT-001, -002, -004, -007), 2 Payroll IDs to SIMPLIFY (FR-PAY-001, -002), 1 Payroll integration to SIMPLIFY (FR-INT-003), 2 to UPDATE removing POS dependency (FR-LABOR-008, FR-REPORT-003), plus 14 cross-reference entries in traceability matrices.
+  - Integration-architecture.md is the most heavily impacted file — Sections 2 (Central Auth, ~70 lines), 4 (POS, ~64 lines), and 6 (Payroll, ~77 lines) are all candidates for removal or major rewrite, representing ~20% of the document.
+  - No restaurant-specific terminology (FOH/BOH, kitchen roles, peak hour, seasonal staffing, tip reporting) exists in any current document — all must be added.
+  - 32+ API endpoints across backend are affected (revenue, payroll export, integrations, reports/sales).
+
+research_metadata:
+  methodology: "Hybrid retrieval: semantic_search + grep_search across all workspace files, parallel read_file for full document ingestion, regex pattern matching for term enumeration (POS, Central Auth, JWKS, payroll, Gusto, FR-INT, FR-PAY, revenue, restaurant, kitchen, FOH, BOH)"
+  scope: "All 5 primary docs (scheduling-srs.md, backend-scope.md, frontend-scope.md, integration-architecture.md, mobile-scope.md) plus plan.yaml and research_findings_sling_features.yaml"
+  confidence: high
+  coverage: 100  # All lines of all documents read and all key terms grepped
+
+files_analyzed:
+  - file: scheduling-srs.md
+    path: docs/srs/scheduling-srs.md
+    purpose: "Master Software Requirements Specification — single source of truth for all requirements"
+    key_elements:
+      - element: "Central Auth references"
+        type: pattern
+        location: "lines 66, 83, 144-145, 158, 1503, 1512, 1646-1670, 1919-1920, 1939-1940"
+        description: "Central Auth mentioned in scope (L66), definitions/SSO (L83), architecture diagram (L144-145), tech stack table (L158), NFRs (L1503, L1512), Section 7.1 (L1646), assumptions A2/A3 (L1919-1920), constraints C5/C6 (L1939-1940)"
+      - element: "POS references"
+        type: pattern
+        location: "lines 80, 955, 962, 1001-1010, 1297-1308, 1322-1326, 1348-1358, 1425, 1616, 1693-1695"
+        description: "POS in definitions (L80), revenue tracking (L955, L962), sales reports (L1001), FR-INT-001 Toast (L1297), FR-INT-002 Square (L1306), FR-INT-004 Shopify (L1322), FR-INT-007 Additional POS (L1348), forecast (L1425), Revenue data model (L1616), integration spec (L1693-1695)"
+      - element: "Payroll sections"
+        type: pattern
+        location: "lines 1152-1184, 1314-1321, 1646-1700"
+        description: "Section 4.10 Payroll Management (FR-PAY-001, FR-PAY-002), FR-INT-003 Gusto (L1314), Section 7.5 Payroll System Integration"
+      - element: "FR-xxx IDs affected"
+        type: variable
+        location: "lines 950, 1001, 1154, 1171, 1297, 1306, 1314, 1322, 1338, 1348"
+        description: "FR-LABOR-008, FR-REPORT-003, FR-PAY-001, FR-PAY-002, FR-INT-001 through FR-INT-007"
+      - element: "Feature-phase mapping (Appendix)"
+        type: pattern
+        location: "lines 2034-2046"
+        description: "Phase assignments referencing FR-PAY, FR-INT IDs that will change"
+    language: markdown
+    lines: 2100
+
+  - file: backend-scope.md
+    path: docs/scope/backend-scope.md
+    purpose: "Backend implementation scope — Laravel microservice API, DB schema, jobs, NATS"
+    key_elements:
+      - element: "Central Auth in auth section"
+        type: pattern
+        location: "lines 36, 140-230"
+        description: "Section 1.1 'Consumes: Authentication (Central Auth via JWT)' (L36), entire Section 2 Authentication & Authorization (L140-230) built around Central Auth JWT/JWKS validation"
+      - element: "POS in directory structure"
+        type: pattern
+        location: "lines 80, 100-110"
+        description: "Domain/Integration/POS/ folder with POSAdapter, ToastAdapter, SquareAdapter, CloverAdapter in Section 1.3 directory tree"
+      - element: "Revenue API endpoints"
+        type: pattern
+        location: "lines 525-533"
+        description: "Section 3.25 Revenue — 4 endpoints (GET/POST/PATCH/DELETE /api/v1/revenue) tied to FR-LABOR-008"
+      - element: "Sales report endpoint"
+        type: pattern
+        location: "line 540"
+        description: "GET /api/v1/reports/sales (FR-REPORT-003)"
+      - element: "Payroll endpoints"
+        type: pattern
+        location: "lines 545-553"
+        description: "Section 3.27 Payroll Export — 5 endpoints including sync/{provider} for Gusto/Toast"
+      - element: "Integration endpoints"
+        type: pattern
+        location: "lines 582-591"
+        description: "Section 3.31 Integrations — 5 endpoints (connect/disconnect/sync/status) referencing FR-INT-001-007"
+      - element: "Database tables affected"
+        type: pattern
+        location: "line 983"
+        description: "Aggregate table list includes integration_configs and revenue"
+      - element: "SyncPOSData job"
+        type: pattern
+        location: "lines 1159-1175"
+        description: "Section 8.2 Job Inventory includes SyncPOSData and ExportTimesheets jobs"
+      - element: "Traceability matrix"
+        type: pattern
+        location: "lines 1348-1351"
+        description: "Payroll domain maps to FR-PAY-001/-002; Integrations domain maps to FR-INT-001 through FR-INT-007"
+    language: markdown
+    lines: 1400
+
+  - file: frontend-scope.md
+    path: docs/scope/frontend-scope.md
+    purpose: "Frontend scope — Next.js dashboard pages, component architecture, state management"
+    key_elements:
+      - element: "Central Auth references"
+        type: pattern
+        location: "lines 41, 447"
+        description: "Section 1.1 'Auth: JWT tokens already managed by the existing dashboard (from Central Auth)' (L41), Section 6.3 '401 → redirect to Central Auth login' (L447)"
+      - element: "POS/Integrations route"
+        type: pattern
+        location: "line 154"
+        description: "/settings/integrations labeled 'POS, Payroll connections'"
+      - element: "Sales reports route"
+        type: pattern
+        location: "line 143"
+        description: "/reports/sales labeled 'Sales/revenue reports'"
+      - element: "Traceability matrix"
+        type: pattern
+        location: "line 949"
+        description: "Settings (Integrations) row maps to FR-INT-001-007"
+    language: markdown
+    lines: 1000
+
+  - file: integration-architecture.md
+    path: docs/scope/integration-architecture.md
+    purpose: "Integration architecture — all external system connections, protocols, contracts"
+    key_elements:
+      - element: "Central Auth section"
+        type: pattern
+        location: "lines 80-146"
+        description: "Entire Section 2 (Central Authentication Integration) with 5 subsections: Architecture, JWKS Integration, Token Refresh, Service-to-Service Auth, Auto-Provisioning"
+      - element: "POS Integration section"
+        type: pattern
+        location: "lines 401-463"
+        description: "Entire Section 4 (POS Integration) with 4 subsections: Adapter Pattern, Data Flow, Connection Config, Supported POS Systems table"
+      - element: "Payroll Integration section"
+        type: pattern
+        location: "lines 527-603"
+        description: "Entire Section 6 (Payroll Integration) with 4 subsections: Export Architecture, Export Data Schema, Provider Sync Protocol (Gusto, Toast), Pay Period Configuration"
+      - element: "System context diagram"
+        type: pattern
+        location: "lines 32-61"
+        description: "Section 1.1 diagram shows Central Auth and POS Systems boxes"
+      - element: "Integration summary table"
+        type: pattern
+        location: "lines 63-77"
+        description: "Section 1.2 table has rows for Central Auth, POS Systems, Payroll"
+      - element: "Retry/circuit breaker table"
+        type: pattern
+        location: "lines 865-877"
+        description: "Section 10.4 table has rows for 'Central Auth JWKS' and 'POS API'"
+      - element: "Network security diagram"
+        type: pattern
+        location: "lines 890-912"
+        description: "Section 11.2 diagram shows Central Auth connections"
+      - element: "Health check"
+        type: pattern
+        location: "lines 948-963"
+        description: "Section 12.1 JSON includes 'central_auth: ok'"
+      - element: "Alerting thresholds"
+        type: pattern
+        location: "lines 965-977"
+        description: "Section 12.2 includes 'JWT validation failure rate' metric"
+      - element: "Central Auth contract"
+        type: pattern
+        location: "lines 1001-1013"
+        description: "Section 13.1 — entire Central Auth contract specification"
+    language: markdown
+    lines: 1100
+
+  - file: mobile-scope.md
+    path: docs/scope/mobile-scope.md
+    purpose: "Mobile scope — Flutter app screens, auth flow, offline, notifications"
+    key_elements:
+      - element: "Central Auth in auth flow"
+        type: pattern
+        location: "lines 109, 178-225"
+        description: "Login screen points to Central Auth (L109), Section 4 Authentication Flow built around Central Auth WebView/OAuth2 PKCE (L178-225)"
+      - element: "Deprioritization needed"
+        type: pattern
+        location: "entire document"
+        description: "Entire mobile-scope.md should be marked as deprioritized (not removed)"
+    language: markdown
+    lines: 1300
+
+  - file: plan.yaml
+    path: docs/plan/sched-2026-001/plan.yaml
+    purpose: "Project plan — waves, tasks, dependencies, assumptions"
+    key_elements:
+      - element: "Central Auth references"
+        type: pattern
+        location: "lines 5, 13, 18, 43, 57, 111, 183, 192, 217, 261, 323, 362-363, 412, 418, 431, 442"
+        description: "Architecture description, open questions, assumptions, task descriptions all reference Central Auth extensively"
+      - element: "POS references"
+        type: pattern
+        location: "lines 13, 192, 217, 382, 412"
+        description: "Wave 2 description, SRS task sections, integration dependencies reference POS"
+    language: yaml
+    lines: 550
+
+# =============================================================================
+# AUDIT FINDINGS PER DOCUMENT
+# =============================================================================
+
+patterns_found:
+
+  # ---------------------------------------------------------------------------
+  # DOCUMENT 1: scheduling-srs.md
+  # ---------------------------------------------------------------------------
+  - category: "REMOVE — scheduling-srs.md — POS Integration Requirements"
+    pattern: "FR-INT-001, FR-INT-002, FR-INT-004, FR-INT-007"
+    description: "Four dedicated POS integration requirement blocks to remove entirely"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1297-1327"
+        snippet: |
+          FR-INT-001: POS Integration — Toast (L1297-1305)
+          FR-INT-002: POS Integration — Square (L1306-1313)
+          FR-INT-004: POS Integration — Shopify (L1322-1328)
+          FR-INT-007: Additional POS Integrations (L1348-1358)
+    prevalence: common
+
+  - category: "REMOVE — scheduling-srs.md — Central Auth System"
+    pattern: "Central Auth references throughout SRS"
+    description: "Central Auth referenced as external dependency in scope, architecture, tech stack, NFRs, integration spec, assumptions, and constraints"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:66"
+        snippet: "Communicates with a **Central Auth System** for authentication/authorization"
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:144-145"
+        snippet: "Central Auth System (SSO) box in architecture diagram"
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:158"
+        snippet: "| Authentication | Central Auth (JWT/OAuth2) | SSO, role management |"
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1503"
+        snippet: "| NFR-SEC-001 | Authentication | JWT-based SSO via Central Auth; token expiry < 1 hour |"
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1512"
+        snippet: "| NFR-SEC-010 | Password policy | N/A (handled by Central Auth) |"
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1646-1670"
+        snippet: "Section 7.1 Central Auth System — entire subsection (~24 lines)"
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1919-1920"
+        snippet: |
+          | A2 | Central Auth system exists and provides JWT-based authentication with role claims |
+          | A3 | Central Auth handles user registration, password management, MFA, and session lifecycle |
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1939-1940"
+        snippet: |
+          | C5 | Authentication must go through Central Auth — no standalone auth |
+          | C6 | No code changes to the Central Auth system (consume contracts as-is) |
+    prevalence: common
+
+  - category: "REMOVE — scheduling-srs.md — POS in definitions"
+    pattern: "POS glossary entry"
+    description: "Definition of POS in acronym table"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:80"
+        snippet: "| **POS** | Point of Sale |"
+    prevalence: rare
+
+  - category: "REMOVE — scheduling-srs.md — POS in data model"
+    pattern: "Revenue table with POS source"
+    description: "Revenue entity in data model references POS as data source"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1616"
+        snippet: "| Revenue | Revenue data (from POS or manual entry) | id, org_id, location_id, date, amount, source (pos_integration/manual), pos_provider |"
+    prevalence: rare
+
+  - category: "REMOVE — scheduling-srs.md — POS integration spec"
+    pattern: "Section 7.3 POS System Integrations"
+    description: "Entire POS integration specification section including data flow and target systems"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1680-1700"
+        snippet: "Section 7.3 POS System Integrations with Data Flow table and Target Systems listing Toast, Square, Shopify, Harbortouch, Restaurant Manager, POSiTouch"
+    prevalence: rare
+
+  - category: "SIMPLIFY — scheduling-srs.md — Payroll"
+    pattern: "Section 4.10 Payroll Management and FR-INT-003"
+    description: "Detailed payroll requirements (FR-PAY-001, FR-PAY-002) and Gusto integration (FR-INT-003) need simplification to brief 3rd-party export mention"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1152-1184"
+        snippet: |
+          Section 4.10 Payroll Management
+          FR-PAY-001: Payroll Sync/Export (L1154-1169) — detailed sync with Gusto/Toast
+          FR-PAY-002: Custom Pay Periods (L1171-1184) — detailed pay period config
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1314-1321"
+        snippet: "FR-INT-003: Payroll Integration — Gusto (detailed OAuth, API mapping)"
+    prevalence: common
+
+  - category: "SIMPLIFY — scheduling-srs.md — Section 7.5 Payroll System Integration"
+    pattern: "Payroll integration specification"
+    description: "Detailed payroll system integration spec in Section 7 needs reduction to brief mention"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:~1700-1730"
+        snippet: "Section 7.5 Payroll System Integration — detailed export architecture, Gusto/Toast specifics"
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — Revenue tracking (remove POS dep)"
+    pattern: "FR-LABOR-008 depends on POS"
+    description: "FR-LABOR-008 Labor vs. Revenue Tracking references POS as revenue data source — update to manual-entry only"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:950-966"
+        snippet: |
+          Line 955: "Input/import revenue data (manual entry or POS integration)"
+          Line 962: "Revenue data can come from POS integration or manual entry"
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — Sales reports (remove POS dep)"
+    pattern: "FR-REPORT-003 depends on POS"
+    description: "FR-REPORT-003 Sales Reports references POS-sourced revenue data — needs update"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1001-1013"
+        snippet: "FR-REPORT-003: Sales Reports — 'View sales/revenue data alongside labor data' (currently depends on POS source)"
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — Open Questions"
+    pattern: "Q1 and Q6 reference Central Auth and POS"
+    description: "Open questions about Central Auth specifics and POS priority are now resolved (remove both)"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:~1950-1960"
+        snippet: "Q1: Central Auth specifics, Q6: POS integration priority"
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — Feature phase mapping"
+    pattern: "Appendix phase assignments reference removed FR IDs"
+    description: "Phase assignments for FR-PAY, FR-INT IDs need updating/removal"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:2034-2046"
+        snippet: |
+          Phase 2: FR-PAY-001, FR-PAY-002, FR-INT-005, FR-INT-006
+          Phase 3: FR-INT-001 through FR-INT-004, FR-INT-007
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — SSO definition"
+    pattern: "SSO in definitions table"
+    description: "SSO definition in Section 1.3 needs removal or rewording (no Central Auth SSO)"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:83"
+        snippet: "| **SSO** | Single Sign-On |"
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — Forecasting (remove POS dep)"
+    pattern: "Auto-scheduling references POS sales data"
+    description: "FR-SCHED-013 and automation rules reference historical sales/revenue data from POS for forecasting"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1425"
+        snippet: "Forecast labor demand based on historical sales/revenue data"
+    prevalence: rare
+
+  - category: "UPDATE — scheduling-srs.md — Title and scope language"
+    pattern: "Generic 'Employee Scheduling' language"
+    description: "Title and scope should be updated to reflect restaurant-focused scheduling"
+    examples:
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:1-2"
+        snippet: |
+          # Software Requirements Specification (SRS)
+          # Employee Scheduling & Workforce Management System
+      - file: scheduling-srs.md
+        location: "docs/srs/scheduling-srs.md:49-68"
+        snippet: "Section 1.2 Scope — generic employee scheduling language without restaurant focus"
+    prevalence: common
+
+  # ---------------------------------------------------------------------------
+  # DOCUMENT 2: backend-scope.md
+  # ---------------------------------------------------------------------------
+  - category: "REMOVE — backend-scope.md — Central Auth (rewrite auth section)"
+    pattern: "Entire Section 2 built around Central Auth"
+    description: "Section 2 Authentication & Authorization (lines 140-230) is entirely built around Central Auth JWT/JWKS validation. Needs complete rewrite for standalone/simple auth."
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:140-230"
+        snippet: |
+          ## 2. Authentication & Authorization
+          ### 2.1 JWT Validation Flow — "Validate JWT signature against Central Auth public key (JWKS endpoint)"
+          ### 2.2 JWT Claims Structure — specific Central Auth claim format with iss: "https://auth.example.com"
+          ### 2.3 RBAC Middleware — references Central Auth role claims
+          ### 2.4 Organization Scoping
+          ### 2.5 Permission Definitions
+    prevalence: common
+
+  - category: "REMOVE — backend-scope.md — Central Auth in service boundaries"
+    pattern: "Central Auth consumption reference"
+    description: "Service boundary description declares Central Auth as consumed service"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:36"
+        snippet: "Consumes: Authentication (Central Auth via JWT), Employee lifecycle events (Hiring System via NATS)"
+    prevalence: rare
+
+  - category: "REMOVE — backend-scope.md — POS directory structure"
+    pattern: "Domain/Integration/POS/ folder tree"
+    description: "Directory structure shows POS adapter classes that should be removed"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:~100-110"
+        snippet: |
+          Domain/Integration/POS/
+            POSAdapter.php
+            ToastAdapter.php
+            SquareAdapter.php
+            CloverAdapter.php
+    prevalence: rare
+
+  - category: "REMOVE — backend-scope.md — Integration endpoints (POS)"
+    pattern: "Section 3.31 Integrations"
+    description: "5 integration endpoints designed for POS provider connections — remove POS-specific ones"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:582-591"
+        snippet: |
+          GET /api/v1/integrations (FR-INT-001-007)
+          POST /api/v1/integrations/{provider}/connect (FR-INT-001-007)
+          DELETE /api/v1/integrations/{provider}/disconnect (FR-INT-001-007)
+          POST /api/v1/integrations/{provider}/sync (FR-INT-001-007)
+          GET /api/v1/integrations/{provider}/status (FR-INT-001-007)
+    prevalence: rare
+
+  - category: "REMOVE — backend-scope.md — SyncPOSData job"
+    pattern: "SyncPOSData in job inventory"
+    description: "Job inventory includes SyncPOSData job that should be removed"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:~1165"
+        snippet: "SyncPOSData — Sync sales data from POS providers"
+    prevalence: rare
+
+  - category: "SIMPLIFY — backend-scope.md — Payroll endpoints"
+    pattern: "Section 3.27 Payroll Export"
+    description: "5 payroll endpoints including provider-specific sync — simplify to generic CSV export only"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:545-553"
+        snippet: |
+          POST /api/v1/payroll/export (FR-PAY-001) — KEEP (simplify)
+          POST /api/v1/payroll/sync/{provider} (FR-PAY-001) — REMOVE (provider-specific)
+          GET /api/v1/payroll/exports (FR-PAY-001) — KEEP
+          GET /api/v1/payroll/pay-periods (FR-PAY-002) — KEEP (simplify)
+          PATCH /api/v1/payroll/pay-periods (FR-PAY-002) — KEEP (simplify)
+    prevalence: rare
+
+  - category: "UPDATE — backend-scope.md — Revenue endpoints"
+    pattern: "Section 3.25 Revenue"
+    description: "4 revenue endpoints — update to manual-entry only, remove POS integration assumption"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:525-533"
+        snippet: |
+          GET /api/v1/revenue (FR-LABOR-008)
+          POST /api/v1/revenue — Manual revenue entry (FR-LABOR-008)
+          PATCH /api/v1/revenue/{id} (FR-LABOR-008)
+          DELETE /api/v1/revenue/{id} (FR-LABOR-008)
+    prevalence: rare
+
+  - category: "UPDATE — backend-scope.md — Sales report endpoint"
+    pattern: "reports/sales endpoint"
+    description: "Sales report endpoint references POS-derived data — update to manual revenue data"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:540"
+        snippet: "GET /api/v1/reports/sales — Generate sales/revenue report (FR-REPORT-003)"
+    prevalence: rare
+
+  - category: "UPDATE — backend-scope.md — Revenue model & DB tables"
+    pattern: "Revenue model and integration_configs table"
+    description: "Revenue model in Models/ (L80) and DB tables integration_configs, revenue (L983) need POS references removed"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:80"
+        snippet: "Models/ (Budget, Holiday, OvertimeRule, Revenue)"
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:983"
+        snippet: "integration_configs, revenue (in aggregate table listing)"
+    prevalence: rare
+
+  - category: "UPDATE — backend-scope.md — Traceability matrix"
+    pattern: "FR-PAY and FR-INT in traceability"
+    description: "Traceability matrix rows for Payroll and Integrations domains need updating"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:1348-1351"
+        snippet: |
+          | Payroll | Payroll Export | FR-PAY-001, -002 |
+          | Integrations | Integrations | FR-INT-001 through FR-INT-007 |
+    prevalence: rare
+
+  - category: "UPDATE — backend-scope.md — Title"
+    pattern: "Generic employee scheduling title"
+    description: "Title should reflect restaurant scheduling focus"
+    examples:
+      - file: backend-scope.md
+        location: "docs/scope/backend-scope.md:1-2"
+        snippet: |
+          # Backend Scope Document
+          # Employee Scheduling System — Laravel Microservice
+    prevalence: rare
+
+  # ---------------------------------------------------------------------------
+  # DOCUMENT 3: frontend-scope.md
+  # ---------------------------------------------------------------------------
+  - category: "REMOVE — frontend-scope.md — Central Auth references"
+    pattern: "Central Auth in auth model and error handling"
+    description: "Two direct Central Auth references in integration model and error handling"
+    examples:
+      - file: frontend-scope.md
+        location: "docs/scope/frontend-scope.md:41"
+        snippet: "Auth: JWT tokens already managed by the existing dashboard (from Central Auth)"
+      - file: frontend-scope.md
+        location: "docs/scope/frontend-scope.md:447"
+        snippet: "// 401 → redirect to Central Auth login (handled by existing dashboard)"
+    prevalence: rare
+
+  - category: "REMOVE — frontend-scope.md — POS integration settings"
+    pattern: "/settings/integrations route label"
+    description: "Integrations settings page labeled as 'POS, Payroll connections' — remove POS"
+    examples:
+      - file: frontend-scope.md
+        location: "docs/scope/frontend-scope.md:154"
+        snippet: "├── /settings/integrations  # POS, Payroll connections"
+    prevalence: rare
+
+  - category: "UPDATE — frontend-scope.md — Sales reports route"
+    pattern: "/reports/sales route"
+    description: "Sales/revenue reports page — update to remove POS data dependency"
+    examples:
+      - file: frontend-scope.md
+        location: "docs/scope/frontend-scope.md:143"
+        snippet: "├── /reports/sales  # Sales/revenue reports"
+    prevalence: rare
+
+  - category: "UPDATE — frontend-scope.md — Traceability matrix"
+    pattern: "FR-INT-001-007 in traceability"
+    description: "Settings Integrations row references FR-INT-001-007"
+    examples:
+      - file: frontend-scope.md
+        location: "docs/scope/frontend-scope.md:949"
+        snippet: "| Settings (Integrations) | FR-INT-001-007 | GET/POST /integrations |"
+    prevalence: rare
+
+  - category: "UPDATE — frontend-scope.md — Title"
+    pattern: "Generic employee scheduling title"
+    description: "Title should reflect restaurant scheduling focus"
+    examples:
+      - file: frontend-scope.md
+        location: "docs/scope/frontend-scope.md:1-2"
+        snippet: |
+          # Frontend Scope Document
+          # Employee Scheduling System — Next.js Dashboard Pages
+    prevalence: rare
+
+  # ---------------------------------------------------------------------------
+  # DOCUMENT 4: integration-architecture.md
+  # ---------------------------------------------------------------------------
+  - category: "REMOVE — integration-architecture.md — Section 2 Central Auth (entire)"
+    pattern: "Section 2. Central Authentication Integration"
+    description: "ENTIRE section (5 subsections, ~70 lines) devoted to Central Auth — remove completely"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:80-146"
+        snippet: |
+          ## 2. Central Authentication Integration
+          ### 2.1 Architecture (L82)
+          ### 2.2 JWKS Integration (L98)
+          ### 2.3 Token Refresh Flow (L110)
+          ### 2.4 Service-to-Service Authentication (L120)
+          ### 2.5 Auto-Provisioning (L130)
+    prevalence: common
+
+  - category: "REMOVE — integration-architecture.md — Section 4 POS (entire)"
+    pattern: "Section 4. POS Integration"
+    description: "ENTIRE section (4 subsections, ~64 lines) devoted to POS integration — remove completely"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:401-463"
+        snippet: |
+          ## 4. POS Integration
+          ### 4.1 Adapter Pattern (L403) — interface + Toast/Square/Clover adapters
+          ### 4.2 Data Flow (L423) — POS → revenue pipeline
+          ### 4.3 POS Connection Config (L434) — config JSON with restaurant_guid
+          ### 4.4 Supported POS Systems (L455) — Toast/Square/Clover table
+    prevalence: common
+
+  - category: "SIMPLIFY — integration-architecture.md — Section 6 Payroll (major rewrite)"
+    pattern: "Section 6. Payroll Integration"
+    description: "ENTIRE section (4 subsections, ~77 lines) has detailed Gusto/Toast Payroll integration — replace with brief 3rd-party export mention"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:527-603"
+        snippet: |
+          ## 6. Payroll Integration
+          ### 6.1 Export Architecture (L529) — detailed batch export pipeline
+          ### 6.2 Export Data Schema (L545) — full JSON schema with tips, POS fields
+          ### 6.3 Provider Sync Protocol (L569) — Gusto OAuth + Toast Payroll API specifics
+          ### 6.4 Pay Period Configuration (L590) — config schema with Gusto/Toast types
+    prevalence: common
+
+  - category: "REMOVE — integration-architecture.md — Central Auth in system context"
+    pattern: "Central Auth box in system diagram"
+    description: "System context diagram and integration summary both show Central Auth"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:36-37"
+        snippet: "Central Auth (JWT/JWKS) box in system context diagram"
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:67"
+        snippet: "| Central Auth | HTTPS (JWKS) | Consume | N/A (public keys) | Critical |"
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — POS in system context"
+    pattern: "POS Systems box in system diagram"
+    description: "System context diagram and integration summary show POS Systems"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:49"
+        snippet: "POS Systems (Toast, Square, Clover) box in system context diagram"
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:72"
+        snippet: "| Payroll | REST / File Export | Produce | OAuth2 / API Key | Medium | — payroll row in summary table"
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — Central Auth in retry table"
+    pattern: "Central Auth JWKS retry config"
+    description: "Retry & Circuit Breaker table has Central Auth JWKS row"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:~870"
+        snippet: "Central Auth JWKS row in retry/circuit breaker configuration table"
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — POS in retry table"
+    pattern: "POS API retry config"
+    description: "Retry & Circuit Breaker table has POS API row"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:~872"
+        snippet: "POS API row in retry/circuit breaker configuration table"
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — Central Auth in network security"
+    pattern: "Central Auth in network diagram"
+    description: "Section 11.2 network security diagram shows Central Auth connections"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:890-912"
+        snippet: "Network security diagram includes Central Auth service boundary"
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — Central Auth in health check"
+    pattern: "central_auth in health check JSON"
+    description: "Integration health check includes Central Auth status check"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:~955"
+        snippet: '"central_auth": "ok" in health check response JSON'
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — Central Auth in alerting"
+    pattern: "JWT validation failure rate metric"
+    description: "Alerting thresholds include JWT validation failure rate (Central Auth specific)"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:~970"
+        snippet: "JWT validation failure rate metric in alerting thresholds"
+    prevalence: rare
+
+  - category: "REMOVE — integration-architecture.md — Section 13.1 Central Auth Contract"
+    pattern: "Central Auth contract spec"
+    description: "Entire contract specification for Central Auth"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:1001-1013"
+        snippet: "### 13.1 Central Auth Contract — JWKS endpoint, token format, claims, refresh endpoint"
+    prevalence: rare
+
+  - category: "UPDATE — integration-architecture.md — Table of Contents"
+    pattern: "ToC entries for removed sections"
+    description: "Table of Contents references Section 2 (Central Auth), Section 4 (POS), Section 6 (Payroll) — renumber"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:12-28"
+        snippet: |
+          2. Central Authentication Integration — REMOVE entry
+          4. POS Integration — REMOVE entry
+          6. Payroll Integration — SIMPLIFY entry
+    prevalence: rare
+
+  - category: "UPDATE — integration-architecture.md — Title"
+    pattern: "Generic employee scheduling title"
+    description: "Title should reflect restaurant scheduling focus"
+    examples:
+      - file: integration-architecture.md
+        location: "docs/scope/integration-architecture.md:1-2"
+        snippet: |
+          # Integration Architecture Document
+          # Employee Scheduling System
+    prevalence: rare
+
+  # ---------------------------------------------------------------------------
+  # DOCUMENT 5: mobile-scope.md
+  # ---------------------------------------------------------------------------
+  - category: "REMOVE — mobile-scope.md — Central Auth in auth flow"
+    pattern: "Central Auth login and token refresh"
+    description: "Section 4 Authentication Flow (L178-225) references Central Auth WebView, OAuth2 PKCE with Central Auth, token refresh via Central Auth"
+    examples:
+      - file: mobile-scope.md
+        location: "docs/scope/mobile-scope.md:109"
+        snippet: "├── /login  # Deep link to Central Auth (WebView/browser)"
+      - file: mobile-scope.md
+        location: "docs/scope/mobile-scope.md:185"
+        snippet: "Check stored JWT → Expired? → Attempt silent refresh via Central Auth"
+      - file: mobile-scope.md
+        location: "docs/scope/mobile-scope.md:191"
+        snippet: "'Sign In' button → Open Central Auth (WebView or system browser)"
+    prevalence: rare
+
+  - category: "UPDATE — mobile-scope.md — Deprioritize entire document"
+    pattern: "Mobile is lower priority"
+    description: "Add note at top of document marking mobile as deprioritized relative to backend + frontend. Not removed — just explicitly marked as Phase 2+ priority."
+    examples:
+      - file: mobile-scope.md
+        location: "docs/scope/mobile-scope.md:1-10"
+        snippet: "Add priority note: 'NOTE: Mobile is deprioritized. Backend and Frontend are primary focus.'"
+    prevalence: common
+
+  - category: "UPDATE — mobile-scope.md — Title"
+    pattern: "Generic employee scheduling title"
+    description: "Title should reflect restaurant scheduling focus"
+    examples:
+      - file: mobile-scope.md
+        location: "docs/scope/mobile-scope.md:1-2"
+        snippet: |
+          # Mobile Scope Document
+          # Employee Scheduling System — Flutter App (iOS & Android)
+    prevalence: rare
+
+  # ---------------------------------------------------------------------------
+  # DOCUMENT 6: plan.yaml
+  # ---------------------------------------------------------------------------
+  - category: "UPDATE — plan.yaml — Architecture description"
+    pattern: "Central Auth and POS in plan metadata"
+    description: "Plan TLDR, architecture line, open questions, assumptions, task descriptions all reference Central Auth and POS"
+    examples:
+      - file: plan.yaml
+        location: "docs/plan/sched-2026-001/plan.yaml:5"
+        snippet: "Architecture: Laravel microservice backend, Next.js frontend (within existing dashboard), Flutter mobile, Central Auth, NATS messaging"
+      - file: plan.yaml
+        location: "docs/plan/sched-2026-001/plan.yaml:13"
+        snippet: "Wave 2 produces... Integration Architecture (Central Auth, NATS, POS) in parallel"
+      - file: plan.yaml
+        location: "docs/plan/sched-2026-001/plan.yaml:18"
+        snippet: "Central Auth system specifics: OAuth2/OIDC?" (open question — now resolved: remove)
+    prevalence: common
+
+# =============================================================================
+# CROSS-CUTTING CONCERNS
+# =============================================================================
+
+related_architecture:
+  components_relevant_to_domain:
+    - component: "Central Auth System"
+      responsibility: "JWT-based SSO authentication, user management, MFA, session lifecycle"
+      location: "Referenced in all 6 docs"
+      relationship_to_domain: "REMOVE — system will handle its own auth (simple JWT or session-based)"
+
+    - component: "POS Integration Layer"
+      responsibility: "Sales/revenue data sync from Toast, Square, Clover, Shopify"
+      location: "integration-architecture.md Section 4, backend-scope.md Section 3.31, srs Section 4.12, Section 7.3"
+      relationship_to_domain: "REMOVE — no POS integration"
+
+    - component: "Payroll Integration"
+      responsibility: "Timesheet export to Gusto, Toast Payroll"
+      location: "integration-architecture.md Section 6, backend-scope.md Section 3.27, srs Section 4.10"
+      relationship_to_domain: "SIMPLIFY — brief mention of 3rd-party CSV export only"
+
+    - component: "NATS / Hiring System Sync"
+      responsibility: "Employee lifecycle events via NATS JetStream"
+      location: "integration-architecture.md Section 3, backend-scope.md Section 5"
+      relationship_to_domain: "KEEP — unchanged"
+
+    - component: "Calendar Integration (iCal)"
+      responsibility: "Schedule export to Google/Apple Calendar"
+      location: "integration-architecture.md Section 5"
+      relationship_to_domain: "KEEP — unchanged"
+
+    - component: "Revenue tracking"
+      responsibility: "Labor cost vs revenue percentage calculation"
+      location: "srs FR-LABOR-008, backend Section 3.25"
+      relationship_to_domain: "UPDATE — keep manual revenue entry, remove POS as source"
+
+  interfaces_used_by_domain: []
+  data_flow_involving_domain: |
+    Current data flows to be disrupted:
+    1. POS → Scheduling (revenue/sales data) — REMOVE entirely
+    2. Central Auth → all clients (JWT tokens) — REMOVE, replace with self-managed auth
+    3. Scheduling → Payroll providers (Gusto API, Toast API) — SIMPLIFY to generic CSV export
+    
+    Data flows to KEEP intact:
+    1. Hiring System → NATS → Scheduling (employee lifecycle)
+    2. Scheduling → FCM/Twilio/SES (notifications)
+    3. Scheduling → iCal feed (calendar sync)
+    4. Scheduling → Pusher/WebSocket (real-time updates)
+
+  key_relationships_to_domain:
+    - from: "scheduling-srs.md"
+      to: "all scope docs"
+      relationship: "FR-xxx IDs are referenced in traceability matrices of backend, frontend, and mobile docs"
+    - from: "integration-architecture.md Section 13.1"
+      to: "backend-scope.md Section 2"
+      relationship: "Central Auth contract is consumed by backend auth implementation"
+    - from: "backend-scope.md Section 3.31"
+      to: "integration-architecture.md Section 4"
+      relationship: "Integration API endpoints depend on POS architecture"
+    - from: "frontend-scope.md /settings/integrations"
+      to: "backend-scope.md Section 3.31"
+      relationship: "Frontend integration settings page depends on backend integration endpoints"
+
+related_conventions:
+  naming_patterns_in_domain: "FR-{CATEGORY}-{NNN} requirement IDs (e.g., FR-INT-001, FR-PAY-001)"
+  structure_of_domain: "Each doc has Table of Contents, numbered sections, traceability matrix at end"
+  error_handling_in_domain: "N/A — documentation only"
+  testing_in_domain: "N/A — documentation only"
+  documentation_in_domain: "Markdown with code blocks, ASCII diagrams, tables, requirement ID cross-referencing"
+
+related_dependencies:
+  internal:
+    - component: "SRS requirement IDs"
+      relationship_to_domain: "All scope docs reference FR-xxx IDs — removing IDs from SRS breaks traceability matrices"
+      direction: outbound
+    - component: "Integration contracts"
+      relationship_to_domain: "Backend Section 2 depends on integration-architecture Section 13.1 Central Auth Contract"
+      direction: inbound
+  external:
+    - name: "Central Auth (external system)"
+      purpose_for_domain: "REMOVE — was authentication provider"
+    - name: "Toast/Square/Clover/Shopify POS APIs"
+      purpose_for_domain: "REMOVE — was revenue/sales data source"
+    - name: "Gusto/Toast Payroll APIs"
+      purpose_for_domain: "SIMPLIFY — was payroll export target"
+
+# =============================================================================
+# CONSOLIDATED ACTION ITEMS
+# =============================================================================
+
+# --- FR-xxx Requirement IDs to REMOVE ---
+# FR-INT-001 (POS — Toast) — scheduling-srs.md L1297
+# FR-INT-002 (POS — Square) — scheduling-srs.md L1306
+# FR-INT-004 (POS — Shopify) — scheduling-srs.md L1322
+# FR-INT-007 (Additional POS) — scheduling-srs.md L1348
+
+# --- FR-xxx Requirement IDs to SIMPLIFY ---
+# FR-PAY-001 (Payroll Sync/Export) — scheduling-srs.md L1154
+# FR-PAY-002 (Custom Pay Periods) — scheduling-srs.md L1171
+# FR-INT-003 (Payroll — Gusto) — scheduling-srs.md L1314
+
+# --- FR-xxx Requirement IDs to UPDATE (remove POS dependency) ---
+# FR-LABOR-008 (Labor vs Revenue) — scheduling-srs.md L950
+# FR-REPORT-003 (Sales Reports) — scheduling-srs.md L1001
+
+# --- API Endpoints to REMOVE ---
+# POST /api/v1/payroll/sync/{provider} — backend-scope.md L550
+# POST /api/v1/integrations/{provider}/connect — backend-scope.md L587
+# DELETE /api/v1/integrations/{provider}/disconnect — backend-scope.md L588
+# POST /api/v1/integrations/{provider}/sync — backend-scope.md L589
+# GET /api/v1/integrations/{provider}/status — backend-scope.md L590
+# GET /api/v1/integrations — backend-scope.md L586 (scoped to POS context)
+# SyncPOSData job — backend-scope.md ~L1165
+
+# --- API Endpoints to UPDATE (remove POS reference in description) ---
+# GET /api/v1/revenue — backend-scope.md L529 (keep, remove POS source language)
+# POST /api/v1/revenue — backend-scope.md L530 (keep as manual entry)
+# GET /api/v1/reports/sales — backend-scope.md L540 (keep, remove POS data source)
+
+# --- Database Tables/Entries to UPDATE ---
+# integration_configs — remove POS provider entries (keep if calendar/payroll configs remain)
+# revenue — remove pos_provider and pos_integration source columns from schema
+
+# --- Sections to REMOVE Entirely ---
+# integration-architecture.md Section 2 (Central Auth, L80-146)
+# integration-architecture.md Section 4 (POS Integration, L401-463)
+# integration-architecture.md Section 13.1 (Central Auth Contract, L1001-1013)
+# backend-scope.md POS directory tree entries (~L100-110)
+
+# --- Sections to REWRITE ---
+# backend-scope.md Section 2 (Auth — replace Central Auth with self-managed auth)
+# integration-architecture.md Section 6 (Payroll — reduce to brief 3rd-party mention)
+# mobile-scope.md Section 4 (Auth — replace Central Auth with self-managed auth)
+
+# --- Terms to Find-and-Replace/Remove across ALL docs ---
+# "Central Auth" → remove or replace with "built-in authentication"
+# "JWKS" → remove
+# "SSO" → remove (unless redefined)
+# "auth.example.com" → remove
+# "POS" (as Point of Sale) → remove
+# "Toast" (as POS system) → remove (keep "Toast Payroll" only if simplifying payroll)
+# "Square" (as POS) → remove
+# "Clover" → remove
+# "Shopify" (as POS) → remove
+# "Harbortouch" → remove
+# "Restaurant Manager" (POS system) → remove
+# "POSiTouch" → remove
+# "Gusto" → remove or reduce to brief mention
+# "Toast Payroll" → remove or reduce to brief mention
+
+# =============================================================================
+# RESTAURANT-SPECIFIC FEATURES TO ADD (not present in any doc)
+# =============================================================================
+
+# No existing restaurant-specific terminology found. The following must be ADDED:
+
+# 1. Kitchen / FOH / BOH Role Categorization
+#    - Add to: SRS Section 3.1 User Roles, Section 4.1 Scheduling
+#    - Add to: backend-scope.md positions table, API endpoints
+#    - Add to: frontend-scope.md component hierarchy, filters
+#    - Concept: Positions categorized as Front-of-House (servers, hosts, bartenders)
+#      or Back-of-House (line cooks, prep, dishwashers, expo)
+
+# 2. Peak Hour Management / Rush Scheduling
+#    - Add to: SRS Section 4.1 or new subsection
+#    - Add to: backend-scope.md scheduling algorithms
+#    - Concept: Automated staffing recommendations based on expected peak hours
+#      (lunch rush 11:30-1:30, dinner rush 5:30-8:30)
+
+# 3. Seasonal Staffing Patterns
+#    - Add to: SRS Section 4.1 or FR-SCHED-008 (Long-Term Scheduling)
+#    - Concept: Seasonal demand modeling (summer patio season, holiday season,
+#      slow winter months)
+
+# 4. Tip Reporting / Tracking
+#    - Add to: SRS Section 4.5 (Labor Cost) or new section
+#    - Add to: backend-scope.md endpoints and data model
+#    - Concept: Tip pool tracking, tip-out calculations, tip reporting for
+#      tax/compliance purposes
+
+# 5. Section/Station Assignment
+#    - Add to: SRS scheduling requirements
+#    - Add to: backend-scope.md shifts table (add station field)
+#    - Concept: Assign servers to sections (bar, patio, dining room, private events)
+
+# 6. Food Safety Certification Tracking
+#    - Add to: SRS Section 4.9 (Document Management) — emphasize
+#    - Concept: ServSafe, food handler permits, alcohol service licenses
+#      with expiration tracking and scheduling constraints
+
+# 7. Health Code / Compliance
+#    - Add to: SRS assumptions or compliance section
+#    - Concept: Minimum staffing for health code, required certified staff per shift
+
+# 8. Menu Change / Special Event Scheduling
+#    - Add to: SRS scheduling or new section
+#    - Concept: Tie staffing needs to menu changes, special events,
+#      private dining, catering
+
+open_questions:
+  - question: "What auth system should replace Central Auth?"
+    context: "Current docs assume Central Auth handles all authentication. A replacement strategy (Laravel Sanctum, Passport, simple JWT) needs to be defined before rewriting auth sections."
+  - question: "Should revenue tracking be kept at all without POS?"
+    context: "FR-LABOR-008 and FR-REPORT-003 exist for labor-vs-revenue analysis. Revenue can come from manual entry but the value proposition is weaker without POS auto-import. Decision needed: keep manual revenue entry or remove revenue tracking entirely."
+  - question: "Should the integration endpoints section be removed entirely or kept for calendar/future integrations?"
+    context: "Section 3.31 in backend-scope currently serves POS + Payroll + Calendar. Calendar integration uses a separate iCal mechanism (Section 3.29). If POS and detailed payroll are removed, these generic integration endpoints may have no purpose."
+  - question: "What level of payroll simplification is expected?"
+    context: "'Brief 3rd party mention' could mean (a) keep CSV export only, (b) mention that payroll export is possible but out of scope, or (c) remove all payroll functionality. Current docs have detailed Gusto/Toast integration."
+  - question: "Should restaurant-specific features be added as new FR-xxx IDs or integrated into existing requirements?"
+    context: "FOH/BOH roles could be a new FR-ROLE-xxx or folded into existing FR-SCHED-001. Tip reporting could be FR-TIP-xxx or added to FR-LABOR. Decision affects ID numbering and traceability."
+  - question: "Should plan.yaml be updated as part of this documentation revision?"
+    context: "plan.yaml contains 16+ references to Central Auth and POS. It's a planning artifact, not a deliverable doc, but it could confuse future readers if left inconsistent."
+
+gaps:
+  - area: "Auth replacement strategy"
+    description: "No guidance on what replaces Central Auth. Cannot fully rewrite backend Section 2, mobile Section 4, or integration-architecture without knowing the auth approach."
+    impact: "Blocks auth section rewrites in 3 documents"
+  - area: "Revenue feature decision"
+    description: "Unclear if revenue tracking should remain (manual-only) or be removed entirely now that POS is gone"
+    impact: "Affects FR-LABOR-008, FR-REPORT-003, backend revenue endpoints, frontend sales reports page, and Revenue DB table"
+  - area: "Payroll simplification scope"
+    description: "Degree of payroll simplification not specified — ranges from 'keep CSV export' to 'remove entirely'"
+    impact: "Affects 5+ backend endpoints, Section 3.27, integration-architecture Section 6, SRS Section 4.10"
+  - area: "Restaurant feature prioritization"
+    description: "7+ new restaurant features identified but no guidance on which are MVP vs Phase 2+"
+    impact: "Cannot properly assign requirement IDs or phase mappings without prioritization"

@@ -1,0 +1,745 @@
+plan_id: sched-2026-004
+objective: |
+  Update all 5 documentation files to incorporate 34 scheduling features extracted from a real-world Excel scheduling
+  workbook used in production (restaurant chain). Only FEATURE PATTERNS and column structures are extracted — no actual
+  data (names, store IDs, sales figures) is copied. The features span employee management, scheduling mechanics, labor
+  cost tracking, attendance/performance, sales analytics, and operational views.
+created_at: "2026-03-23"
+created_by: "gem-planner"
+status: completed
+completed_at: "2026-03-23"
+research_confidence: high
+
+tldr: |
+  5-task plan across 3 waves to incorporate 34 real-world scheduling features from Excel workbook analysis into existing
+  documentation. Gap analysis identified ~25 genuinely NEW features not yet covered (e.g., dual-rate pay, named shift types
+  X1-X4, cross-training matrix, sales-driven staffing, tenure milestones, 1099 tracking, weather-adjusted scheduling,
+  printable views) plus ~9 features needing ENHANCEMENT (e.g., availability codes, excused/unexcused absences, expanded
+  training types). Wave 1 updates the SRS with new FRs. Wave 2 updates backend-scope (new tables, endpoints, models)
+  and integration-architecture (sales data, multi-store, POS) in parallel. Wave 3 updates frontend-scope and mobile-scope
+  (new pages, components, screens) in parallel.
+
+open_questions:
+  - "Sales data source: Should the system pull hourly sales from a POS integration (e.g., Toast, Square) or accept manual CSV uploads? Plan assumes both — POS integration as primary, manual upload as fallback."
+  - "Weather data source: Should weather come from a weather API (OpenWeatherMap, etc.) or manual entry? Plan assumes API integration with manual override."
+  - "1099 contractor handling: Should contractors share the same Employee model with a tax_classification field, or be a separate entity? Plan assumes same model with tax_classification enum (W2/1099)."
+  - "Cross-training matrix granularity: Is proficiency tracked as boolean (trained/not) or scored (1-5)? Plan assumes scored proficiency levels per station."
+
+pre_mortem:
+  overall_risk_level: medium
+  critical_failure_modes:
+    - scenario: "New SRS FRs conflict with or duplicate existing FRs (e.g., FR-LABOR-008 already covers labor vs revenue, new sales features overlap)"
+      likelihood: medium
+      impact: medium
+      mitigation: |
+        SRS task explicitly identifies which existing FRs to EXTEND vs which are genuinely NEW.
+        Each new FR gets a unique ID in the Excel-features section (FR-EXCEL-xxx).
+        Existing FRs that need enhancement are updated in-place with addenda, not duplicated.
+    - scenario: "Scope creep — 34 features generate excessive new endpoints/tables that balloon backend scope beyond feasibility"
+      likelihood: medium
+      impact: high
+      mitigation: |
+        Features are prioritized. Core features (shift types, pay structure, training matrix) are P2.
+        Analytics features (sales overlay, rolling comparison) are P3. Each new endpoint/table gets
+        a priority tag matching its SRS FR priority. Implementation can be phased.
+    - scenario: "Sales data integration requires POS vendor-specific specs not yet researched"
+      likelihood: high
+      impact: medium
+      mitigation: |
+        Integration architecture adds a GENERIC sales data ingestion interface (webhook + CSV)
+        with vendor-specific adapters listed as future. This unblocks scheduling features without
+        requiring specific POS vendor research.
+    - scenario: "Over-documentation — adding too many FRs makes the SRS unwieldy and hard to maintain"
+      likelihood: low
+      impact: medium
+      mitigation: |
+        New features are grouped under a new SRS section (4.16 Excel-Derived Features) rather than
+        scattered across existing sections. Existing sections receive cross-references, not duplicated content.
+  assumptions:
+    - "All 34 features represent real workflow patterns worth formalizing — they come from a production scheduling Excel used by 30+ stores"
+    - "Dual-rate pay (base + performance) is a first-class requirement, not just a reporting concern"
+    - "Named shift types (X1/X2/X3/X4) supplement, not replace, the existing DayPart system"
+    - "Cross-training matrix is central to scheduling optimization (who can work which station)"
+    - "Sales-driven staffing is a P3 analytics feature that builds on the existing FR-LABOR-008 revenue tracking"
+    - "1099 contractors are a minority but must be tracked differently for compliance/tax reporting"
+    - "Weather impact on scheduling is advisory (soft recommendation), not a hard constraint"
+    - "Printable schedule is a document export feature, not a separate scheduling mode"
+
+implementation_specification:
+  code_structure: |
+    No code changes — documentation-only updates across 5 existing markdown files. Each file receives
+    new sections, updated existing sections, new tables, and cross-references. The SRS drives all
+    downstream scope documents via FR IDs.
+  affected_areas:
+    - "docs/srs/scheduling-srs.md — New section 4.16 (Excel-Derived Features), updates to sections 4.1, 4.2, 4.5, 4.14, 4.15, 6.1"
+    - "docs/scope/backend-scope.md — New API endpoints, DB tables, domain models for Excel features"
+    - "docs/scope/frontend-scope.md — New pages, components, views for Excel features"
+    - "docs/scope/integration-architecture.md — Sales data integration, weather API, POS integration specs"
+    - "docs/scope/mobile-scope.md — New mobile screens for employee profile, training matrix, printable schedule"
+  component_details:
+    - component: "SRS — Section 4.16 Excel-Derived Features"
+      responsibility: "Define ~20 new FRs covering all gaps identified from Excel analysis"
+      interfaces:
+        - "FR-EXCEL-001 through FR-EXCEL-020 — new numbered requirements"
+        - "Updates to existing FRs: FR-SCHED-010, FR-LABOR-001, FR-TIME-009, FR-REST-004, FR-REST-007"
+    - component: "Backend — New Domain Models"
+      responsibility: "Add DB tables, Eloquent models, API endpoints for new features"
+      interfaces:
+        - "ShiftType model and CRUD endpoints"
+        - "CrossTrainingMatrix model and endpoints"
+        - "EmployeeProfile extensions (safety score, tenure, PT/FT, tax classification)"
+        - "SalesData model and ingestion endpoints"
+        - "WeatherCondition model and endpoints"
+    - component: "Frontend — New Pages/Components"
+      responsibility: "Add UI for cross-training matrix, sales overlay, printable schedule, shift types"
+      interfaces:
+        - "CrossTrainingMatrixView component"
+        - "SalesStaffingOverlay component"
+        - "PrintableScheduleView page"
+        - "ShiftTypeSelector component"
+        - "EmployeeProfileExtended (tenure, scores, uniform tracking)"
+    - component: "Integration — Sales & Weather"
+      responsibility: "Define integration contracts for POS sales data and weather API"
+      interfaces:
+        - "Generic sales data webhook receiver"
+        - "Weather API polling service"
+        - "POS adapter interface (Toast, Square, etc.)"
+    - component: "Mobile — Extended Screens"
+      responsibility: "Add mobile-specific views for new features"
+      interfaces:
+        - "Employee profile extended screen"
+        - "Cross-training progress screen"
+        - "Printable/shareable schedule export"
+  dependencies:
+    - component: "Backend endpoints"
+      relationship: "Must implement all FR-EXCEL-xxx requirements defined in SRS"
+    - component: "Frontend components"
+      relationship: "Consume backend API endpoints; reference SRS FRs for behavior specs"
+    - component: "Integration architecture"
+      relationship: "Defines contracts consumed by backend sales/weather services"
+    - component: "Mobile screens"
+      relationship: "Consume same backend APIs as frontend; simplified mobile-optimized views"
+  integration_points:
+    - "New SRS FRs referenced by backend scope via FR IDs"
+    - "New backend endpoints consumed by frontend and mobile scopes"
+    - "Integration architecture (sales/weather) consumed by backend service layer"
+
+contracts:
+  - from_task: "task-001-srs"
+    to_task: "task-002-backend"
+    interface: "New FR IDs (FR-EXCEL-001 through FR-EXCEL-020) plus updated existing FRs with addenda"
+    format: "Markdown FR blocks with Priority, Description, Acceptance Criteria, Business Rules"
+  - from_task: "task-001-srs"
+    to_task: "task-003-integration"
+    interface: "New FR IDs for sales integration, weather integration, multi-store analytics"
+    format: "Markdown FR blocks referencing integration requirements"
+  - from_task: "task-001-srs"
+    to_task: "task-004-frontend"
+    interface: "New FR IDs defining UI-visible features (cross-training matrix view, printable schedule, shift types)"
+    format: "Markdown FR blocks with Acceptance Criteria describing UI behavior"
+  - from_task: "task-001-srs"
+    to_task: "task-005-mobile"
+    interface: "New FR IDs for mobile-relevant features (employee profile, training progress, schedule export)"
+    format: "Markdown FR blocks with mobile-specific acceptance criteria"
+  - from_task: "task-002-backend"
+    to_task: "task-004-frontend"
+    interface: "New API endpoints and response schemas for frontend consumption"
+    format: "REST endpoint table entries (Method, URI, Description, Auth, SRS Ref)"
+  - from_task: "task-002-backend"
+    to_task: "task-005-mobile"
+    interface: "Same API endpoints consumed by mobile app"
+    format: "REST endpoint table entries"
+  - from_task: "task-003-integration"
+    to_task: "task-002-backend"
+    interface: "Sales data ingestion contract, weather API contract for backend service implementation"
+    format: "Integration contract specs (protocol, payload schema, auth method)"
+
+tasks:
+  - id: "task-001-srs"
+    title: "Update SRS with Excel-derived scheduling features"
+    status: completed
+    completed_at: "2026-03-23"
+    description: |
+      Add new functional requirements and update existing ones in scheduling-srs.md to capture all 34 features
+      extracted from the Excel workbook. This is the foundation task — all other docs reference these FRs.
+
+      NEW SECTION to add — 4.16 Excel-Derived Operational Features:
+        FR-EXCEL-001: Named Shift Types — Define shift type system (Opening/X1, Lunch/X2, Dinner/X3, Closing/X4)
+          with combination support (X1/2, X2/3, X3/4, X1/2/3, X2/3/4, XALL). Supplements existing DayParts.
+        FR-EXCEL-002: Dual-Rate Pay Structure — Base pay rate + performance pay rate per position.
+          Positions have hierarchical levels (SP, M, M-T, SM, AM, CM etc.) each with configurable
+          base_rate and performance_rate. Total pay = base + performance. Replaces simple hourly_wage.
+        FR-EXCEL-003: Position Max Hours — Configurable maximum weekly hours per position (e.g., SM=50h,
+          AM=55h, CM=60h). Supplements org-wide overtime threshold.
+        FR-EXCEL-004: Employment Classification — PT/FT status with associated hour caps (PT max 28h,
+          FT target 40h, configurable). Also 1099 contractor vs W-2 tracking for tax compliance.
+        FR-EXCEL-005: Availability Preference Codes — Structured availability system: OA (Open Availability),
+          AM (Morning only), PM (Evening only), SS (Split Shift willing), plus free-text notes.
+          Enhances existing FR-SCHED-010 (Unavailability).
+        FR-EXCEL-006: Extended Employee Profile — DOB, family status (for scheduling preferences),
+          car ownership (commute planning), new team member flag, uniform tracking (issued Y/N, shirt count).
+        FR-EXCEL-007: Employee Safety Score — DA Safety Score per employee (numeric score, tracked over time).
+          Factors into scheduling priority and station assignment.
+        FR-EXCEL-008: Tenure Tracking & Milestones — Calculate days since hire, months of tenure.
+          Milestone badges at configurable thresholds (90-day, 6-month, 1-year). Visual indicators
+          on schedule and employee profile.
+        FR-EXCEL-009: Cross-Training Matrix — Station-by-employee proficiency matrix (stations: OP, M, L, C, D
+          in the Excel, mapped to configurable station list). Proficiency levels per station per employee.
+          Used in auto-scheduling to ensure coverage. Visual matrix view for managers.
+        FR-EXCEL-010: Minimum Shift Duration — Configurable minimum shift length (e.g., 4-hour minimum).
+          System warns/blocks shifts shorter than minimum. Complements existing max shift duration rule.
+        FR-EXCEL-011: Store Operating Hours — Configurable open/close times per location per day of week.
+          Used for shift validation (no shifts outside operating hours unless override).
+        FR-EXCEL-012: Weather-Adjusted Scheduling — Track weather conditions per day (Rain, Snow, Ice, Sunny).
+          Weather impacts staffing recommendations (reduce during bad weather, increase during good).
+          Advisory, not enforced. Manual entry or weather API integration.
+        FR-EXCEL-013: VCI (Voluntary Clock-In) Tracking — Track voluntary/extra clock-ins outside scheduled
+          shifts. Differentiate from scheduled clock-ins in timesheets and labor calculations.
+        FR-EXCEL-014: Hours Wanted vs Hours Given — Track employee desired weekly hours ("hours wanted")
+          vs actual scheduled hours ("hours given"). Flag variance and alert managers when employees
+          consistently get fewer hours than desired.
+        FR-EXCEL-015: Configurable Week Start Day — Support non-Monday week starts (e.g., Tuesday→Monday
+          as in the Excel). Configurable per organization.
+        FR-EXCEL-016: Excused vs Unexcused Absences — Categorize absences as excused or unexcused.
+          Track counts of each separately. Different impact on attendance score/reporting.
+        FR-EXCEL-017: Employee Recognition System — Structured recognition/status letter system with
+          types: Thank You (O), Performance Reduction (P), Attendance Reduction (A), Great Job (G),
+          Suspension (SA), Welcome (W), Training Report (CDV). Tracked per employee with dates.
+        FR-EXCEL-018: Sales-Driven Staffing — Hourly sales data drives recommended staffing levels.
+          4-week rolling sales comparison for planning. Sales channel breakdown (phone, web, mobile,
+          DoorDash, UberEats, GrubHub). Hourly sales vs staffing overlay visualization.
+          Enhances existing FR-LABOR-008 and FR-AI-002.
+        FR-EXCEL-019: Printable Schedule View — Print-optimized schedule format showing employee name,
+          position, daily IN/OUT times for the week. Designed for posting in break room.
+        FR-EXCEL-020: Visual Position Coverage Chart — Hourly timeline visualization showing shift blocks
+          (OPEN, LUNCH, DINNER, CLOSE) per position. Shows coverage gaps visually. Manager planning tool.
+
+      EXISTING SECTIONS to update:
+        - Section 4.1 (Scheduling): Add cross-ref to FR-EXCEL-001 (shift types), FR-EXCEL-010 (min duration),
+          FR-EXCEL-011 (operating hours), FR-EXCEL-015 (week start day) in FR-SCHED-001 notes.
+        - Section 4.2 (Time Tracking): Update FR-TIME-009 to reference FR-EXCEL-016 (excused/unexcused).
+          Add FR-EXCEL-013 (VCI) cross-ref.
+        - Section 4.5 (Labor Cost): Update FR-LABOR-001 to reference FR-EXCEL-002 (dual-rate pay).
+          Update FR-LABOR-008 to reference FR-EXCEL-018 (sales-driven staffing).
+        - Section 4.14 (AI): Update FR-AI-002 (Demand Forecasting) to reference FR-EXCEL-018 sales data.
+        - Section 4.15 (Restaurant Ops): Update FR-REST-004 to reference weather (FR-EXCEL-012).
+          Update FR-REST-007 to reference expanded training types and FR-EXCEL-009 (cross-training).
+        - Section 6.1 (Data Model): Add new entities — ShiftType, CrossTrainingEntry, SalesData,
+          WeatherCondition, EmployeeRecognition, AvailabilityPreference. Update Employee entity with
+          new fields (safety_score, tax_classification, employment_type, desired_weekly_hours,
+          tenure_milestone, uniform_issued, uniform_count).
+    wave: 1
+    agent: gem-implementer
+    priority: high
+    status: pending
+    dependencies: []
+    context_files:
+      - "docs/srs/scheduling-srs.md": "Master SRS — full document (sections 4.1-4.15, 6.1 Data Model)"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 400
+    focus_area: "New section 4.16 + updates to 4.1, 4.2, 4.5, 4.14, 4.15, 6.1"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: full
+    security_sensitive: false
+    verification:
+      - "All 34 Excel features mapped to at least one FR (new or updated existing)"
+      - "New FRs have unique IDs (FR-EXCEL-001 to FR-EXCEL-020)"
+      - "Each new FR has Priority, Description, Acceptance Criteria, Business Rules"
+      - "Data model section 6.1 includes all new entities"
+      - "No actual data from Excel (no names, store IDs, sales figures)"
+      - "Cross-references between new and existing FRs are bidirectional"
+    acceptance_criteria:
+      - "Section 4.16 exists with 20 new FR blocks"
+      - "Existing sections 4.1, 4.2, 4.5, 4.14, 4.15 contain cross-references to new FRs"
+      - "Section 6.1 Data Model has new entity rows for ShiftType, CrossTrainingEntry, SalesData, WeatherCondition, EmployeeRecognition, AvailabilityPreference"
+      - "Employee entity row updated with new fields"
+      - "No references to specific employee names, store numbers, or actual sales figures from the Excel"
+    failure_modes:
+      - scenario: "New FR IDs collide with future FR numbering in other sections"
+        likelihood: low
+        impact: low
+        mitigation: "Use FR-EXCEL-xxx prefix to namespace new FRs clearly"
+      - scenario: "Section 4.16 becomes too large, making SRS unwieldy"
+        likelihood: medium
+        impact: medium
+        mitigation: "Group related FRs with sub-headers (Employee Management, Scheduling, Labor, Analytics, Operations)"
+
+  - id: "task-002-backend"
+    title: "Update backend scope with new endpoints, tables, and models"
+    status: completed
+    completed_at: "2026-03-23"
+    description: |
+      Update backend-scope.md to implement all new SRS functional requirements from task-001-srs.
+      Add new database tables, Eloquent models, API endpoints, and domain service updates.
+
+      NEW DATABASE TABLES to add to Section 4:
+        - shift_types: id, org_id, name, code (X1/X2/X3/X4), time_range_start, time_range_end,
+          display_order, is_active. Shift types like Opening, Lunch, Dinner, Closing.
+        - shift_type_combinations: id, name, code (X1/2, X2/3, etc.), shift_type_ids JSON.
+        - cross_training_entries: id, employee_id, station_id, proficiency_level (1-5),
+          certified_at, certified_by, notes.
+        - sales_data: id, location_id, date, hour, sales_amount, order_count,
+          channel (phone/web/mobile/doordash/ubereats/grubhub), created_at.
+        - sales_summaries: id, location_id, week_start, avg_hourly_sales JSON,
+          total_weekly_sales, channel_breakdown JSON, employee_count_per_hour JSON.
+        - weather_conditions: id, location_id, date, condition (sunny/rain/snow/ice/cloudy),
+          temperature, source (manual/api), impact_note.
+        - employee_recognitions: id, employee_id, type (O/P/A/G/SA/W/CDV), issued_by,
+          issued_at, notes, related_shift_id.
+        - availability_preferences: id, employee_id, preference_code (OA/AM/PM/SS),
+          notes, effective_from, effective_to.
+        - uniform_tracking: id, employee_id, issued (boolean), shirt_count, issued_at, notes.
+
+      EXISTING TABLE UPDATES:
+        - employees: Add columns — safety_score DECIMAL, tax_classification ENUM(W2/1099),
+          employment_type ENUM(FT/PT), desired_weekly_hours INT, date_of_birth DATE,
+          family_status VARCHAR, has_vehicle BOOLEAN, is_new_team_member BOOLEAN,
+          new_member_since DATE.
+        - positions: Add columns — base_pay_rate DECIMAL, performance_pay_rate DECIMAL,
+          max_weekly_hours INT, hierarchy_level INT, hierarchy_code VARCHAR (SP/M/SM/AM/CM etc).
+        - shifts: Add column — shift_type_id FK (nullable, references shift_types).
+        - locations: Add columns — operating_hours JSON (per day of week open/close),
+          week_start_day ENUM (mon/tue/wed/thu/fri/sat/sun).
+        - time_entries: Add column — is_voluntary BOOLEAN DEFAULT false (VCI tracking).
+        - leave_requests (or attendance_records): Add column — absence_type ENUM(excused/unexcused).
+
+      NEW API ENDPOINTS to add to Section 3:
+        Shift Types:
+          GET    /api/v1/shift-types — List shift types
+          POST   /api/v1/shift-types — Create shift type
+          PATCH  /api/v1/shift-types/{id} — Update shift type
+          DELETE /api/v1/shift-types/{id} — Delete shift type
+
+        Cross-Training:
+          GET    /api/v1/cross-training — Get cross-training matrix (filterable by location, station, employee)
+          POST   /api/v1/cross-training — Add cross-training entry
+          PATCH  /api/v1/cross-training/{id} — Update proficiency level
+          DELETE /api/v1/cross-training/{id} — Remove cross-training entry
+          GET    /api/v1/employees/{id}/cross-training — Get employee's cross-training profile
+
+        Sales Data:
+          POST   /api/v1/sales-data — Ingest sales data (manual or webhook)
+          POST   /api/v1/sales-data/bulk — Bulk import sales data (CSV)
+          GET    /api/v1/sales-data — Query sales data (filter: location, date range, channel)
+          GET    /api/v1/sales-data/summary — Get rolling sales summary (4-week avg, by hour)
+          GET    /api/v1/sales-data/staffing-overlay — Hourly sales vs staff count overlay
+
+        Weather:
+          GET    /api/v1/weather — Get weather conditions (filter: location, date range)
+          POST   /api/v1/weather — Add/update weather condition (manual entry)
+
+        Employee Recognition:
+          GET    /api/v1/employees/{id}/recognitions — List recognitions for employee
+          POST   /api/v1/employees/{id}/recognitions — Create recognition entry
+          GET    /api/v1/recognitions — List all recognitions (filter: type, date, employee)
+
+        Availability Preferences:
+          GET    /api/v1/employees/{id}/availability-preference — Get employee's preference
+          PUT    /api/v1/employees/{id}/availability-preference — Set/update preference
+
+        Employee Extensions:
+          GET    /api/v1/employees/{id}/tenure — Get tenure info + milestones
+          GET    /api/v1/employees/{id}/safety-score — Get safety score history
+          PATCH  /api/v1/employees/{id}/safety-score — Update safety score
+          GET    /api/v1/employees/{id}/uniform — Get uniform tracking info
+          PATCH  /api/v1/employees/{id}/uniform — Update uniform tracking
+
+        Schedule Export:
+          GET    /api/v1/schedules/{id}/print — Get printable schedule (HTML or PDF)
+          GET    /api/v1/schedules/{id}/coverage-chart — Get position coverage timeline data
+
+        Attendance Extensions:
+          PATCH  /api/v1/attendance/{id}/classify — Classify absence as excused/unexcused
+
+      NEW DOMAIN STRUCTURE additions to Section 1.3:
+        - Domain/ShiftType/ — Models (ShiftType, ShiftTypeCombination), Services (ShiftTypeService)
+        - Domain/CrossTraining/ — Models (CrossTrainingEntry), Services (CrossTrainingService)
+        - Domain/Sales/ — Models (SalesData, SalesSummary), Services (SalesDataService, StaffingRecommendationService)
+        - Domain/Weather/ — Models (WeatherCondition), Services (WeatherService)
+        - Domain/Recognition/ — Models (EmployeeRecognition), Services (RecognitionService)
+        - Update Domain/Employee/ — Extended fields, AvailabilityPreference model, TenureService, UniformTracking
+
+      UPDATE existing Traceability Matrix (Section 13) to link new endpoints to FR-EXCEL-xxx IDs.
+    wave: 2
+    agent: gem-implementer
+    priority: high
+    status: pending
+    dependencies:
+      - "task-001-srs"
+    context_files:
+      - "docs/scope/backend-scope.md": "Full backend scope (Section 1.3 directory, Section 3 endpoints, Section 4 DB schema, Section 13 traceability)"
+      - "docs/srs/scheduling-srs.md": "SRS with new FR-EXCEL-xxx requirements (after task-001-srs update)"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 350
+    focus_area: "Section 3 (new endpoints), Section 4 (new tables + column updates), Section 1.3 (new domain directories)"
+    tech_stack:
+      - "Markdown"
+      - "SQL (table definitions)"
+    test_coverage: null
+    requires_review: true
+    review_depth: full
+    security_sensitive: false
+    verification:
+      - "Every FR-EXCEL-xxx has at least one corresponding API endpoint"
+      - "Every new API endpoint has a corresponding database table or column"
+      - "New tables have proper foreign keys and indexes"
+      - "Traceability matrix updated for all new endpoints"
+      - "No actual Excel data in examples (use generic placeholders)"
+    acceptance_criteria:
+      - "9+ new database tables defined with columns and types"
+      - "6+ existing tables updated with new columns"
+      - "30+ new API endpoints added across shift types, cross-training, sales, weather, recognition, availability, employee extensions, schedule export, attendance"
+      - "Domain directory structure updated with new domain folders"
+      - "Traceability matrix links all new endpoints to FR-EXCEL-xxx IDs"
+    failure_modes:
+      - scenario: "Too many new tables create DB complexity concerns"
+        likelihood: medium
+        impact: medium
+        mitigation: "Tables are focused and normalized. Some features (uniform tracking) could be JSON columns on employees table instead of separate tables — implementer's judgment."
+      - scenario: "New endpoints duplicate functionality of existing ones"
+        likelihood: low
+        impact: medium
+        mitigation: "Task explicitly identifies which existing endpoints to EXTEND vs which are NEW. Cross-training extends existing training domain. Sales extends existing revenue/labor domain."
+
+  - id: "task-003-integration"
+    title: "Update integration architecture with sales data and weather integrations"
+    status: completed
+    completed_at: "2026-03-23"
+    description: |
+      Update integration-architecture.md to add new integration specs for sales data ingestion,
+      weather API, and enhanced multi-store analytics. Also update the system context diagram.
+
+      NEW SECTIONS to add:
+
+      Section 13 — POS / Sales Data Integration:
+        - System context: POS systems (Toast, Square, Clover) → Scheduling System
+        - Integration pattern: Webhook receiver + polling fallback + CSV upload
+        - Generic webhook contract:
+          POST /api/v1/webhooks/sales
+          Payload: { location_id, timestamp, hourly_sales: [{ hour, amount, orders, channel }] }
+          Auth: HMAC signature verification
+        - CSV bulk import format specification
+        - Sales channel taxonomy: phone, web, mobile_app, doordash, ubereats, grubhub, walkin
+        - Data retention: 52-week rolling window for staffing analysis
+        - 4-week rolling average calculation spec
+        - Staffing recommendation algorithm overview (sales per labor hour ratio)
+        - POS vendor adapter interface (abstract):
+          - ToastAdapter, SquareAdapter, CloverAdapter (future)
+          - Each implements: fetchHourlySales(location, dateRange), mapChannels()
+
+      Section 14 — Weather API Integration:
+        - Integration pattern: Polling (daily forecast fetch) + manual override
+        - Weather provider: OpenWeatherMap (or configurable)
+        - Polling schedule: Daily at midnight for next 7 days
+        - Data model: location_id, date, condition enum, temperature, humidity
+        - Manual override endpoint for locations where API data is inaccurate
+        - Weather impact on staffing: configurable rules (e.g., snow → -20% expected sales)
+        - Criticality: Low (advisory only, scheduling still manager-driven)
+
+      UPDATE EXISTING SECTIONS:
+        - Section 1.1 (System Context Diagram): Add POS Systems and Weather API as external systems
+        - Section 1.2 (Integration Summary): Add rows for POS (REST webhook), Weather API (REST poll)
+        - Section 12 (Integration Contract Specifications): Add contracts for sales webhook,
+          weather polling, and sales CSV import
+
+      Multi-store analytics enhancements:
+        - Cross-location sales comparison data flow
+        - Aggregated staffing recommendations across locations
+        - Location performance ranking based on labor-to-sales ratio
+    wave: 2
+    agent: gem-implementer
+    priority: medium
+    status: pending
+    dependencies:
+      - "task-001-srs"
+    context_files:
+      - "docs/scope/integration-architecture.md": "Full integration doc (Sections 1-12)"
+      - "docs/srs/scheduling-srs.md": "SRS with FR-EXCEL-018 (sales-driven staffing), FR-EXCEL-012 (weather)"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 250
+    focus_area: "New sections 13-14 (POS + Weather integrations), updates to sections 1.1, 1.2, 12"
+    tech_stack:
+      - "Markdown"
+      - "JSON (webhook payload schemas)"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: false
+    verification:
+      - "System context diagram includes POS and Weather API"
+      - "Integration summary table has entries for POS and Weather"
+      - "Webhook payload schema is complete and versioned"
+      - "CSV import format is fully specified"
+      - "No vendor-specific secrets or real API keys in examples"
+    acceptance_criteria:
+      - "Section 13 (POS/Sales Integration) exists with webhook contract, CSV format, channel taxonomy, adapter interface"
+      - "Section 14 (Weather API Integration) exists with polling spec, data model, manual override"
+      - "System context diagram updated with 2 new external systems"
+      - "Integration summary table has 2 new rows"
+      - "Integration contracts section has 3+ new contracts"
+    failure_modes:
+      - scenario: "Webhook schema too generic — doesn't capture enough POS-specific data"
+        likelihood: medium
+        impact: low
+        mitigation: "Schema includes extension points (metadata JSON field). Vendor-specific adapters handle mapping to the generic schema."
+
+  - id: "task-004-frontend"
+    title: "Update frontend scope with new pages, components, and views"
+    status: completed
+    completed_at: "2026-03-23"
+    description: |
+      Update frontend-scope.md to add UI specifications for all new Excel-derived features.
+
+      NEW PAGES/ROUTES to add to Section 4.1:
+        /scheduling/shift-types                — Shift type configuration (admin)
+        /scheduling/coverage-chart             — Visual position coverage timeline
+        /scheduling/schedule?print=true        — Print-optimized schedule view
+        /team/cross-training                   — Cross-training matrix view
+        /team/cross-training/{employee}        — Individual cross-training profile
+        /team/recognition                      — Employee recognition log
+        /team/recognition/{employee}           — Individual recognition history
+        /reports/sales-staffing                — Sales vs staffing overlay report
+        /reports/sales-channels                — Sales channel breakdown report
+        /reports/hours-variance                — Hours wanted vs given variance report
+        /settings/shift-types                  — Shift type management
+        /settings/operating-hours              — Store operating hours config
+        /settings/weather                      — Weather conditions management
+
+      NEW COMPONENTS to add to Section 5:
+
+      CrossTrainingMatrixView/:
+        CrossTrainingGrid (station columns × employee rows × proficiency cells)
+        ProficiencyCell (color-coded 1-5, editable by manager)
+        StationHeader (station name + coverage count)
+        EmployeeRow (name + proficiency per station)
+        FilterBar (location, position, station)
+        BulkUpdateMode (quick-edit multiple cells)
+
+      SalesStaffingOverlay/:
+        HourlySalesChart (bar chart: sales per hour)
+        StaffCountOverlay (line chart: employees per hour, overlaid on sales)
+        ChannelBreakdownPie (pie chart: sales by channel)
+        RollingComparisonChart (4-week trend line)
+        DateRangePicker + LocationSelector
+
+      PrintableScheduleView/:
+        PrintableGrid (employee × day, IN/OUT times, position)
+        PrintHeader (location name, week dates, generated timestamp)
+        PrintFooter (total hours per employee)
+        PrintButton (triggers browser print dialog)
+        PDFExportButton (server-side PDF generation)
+
+      CoverageChartView/:
+        HourlyTimeline (horizontal bar per position showing OPEN/LUNCH/DINNER/CLOSE blocks)
+        GapHighlighter (red zones where coverage is insufficient)
+        PositionLegend
+        DaySelector
+
+      ShiftTypeSelector/:
+        ShiftTypeDropdown (X1, X2, X3, X4, combos)
+        ShiftTypeColorBadge
+        Used in ShiftForm and ScheduleGrid ShiftCard
+
+      EmployeeProfileExtended/:
+        TenureBadge (90-day 👑, 6-month ⭐, 1-year badges)
+        SafetyScoreGauge (visual score indicator)
+        AvailabilityPreferenceDisplay (OA/AM/PM/SS badge)
+        UniformStatusBadge (issued/not, shirt count)
+        EmploymentTypeBadge (FT/PT/1099)
+        HoursVarianceIndicator (wanted vs given, color-coded)
+        RecognitionTimeline (list of recognition letters with dates)
+
+      WeatherBanner/:
+        WeatherIcon (sun/rain/snow/ice)
+        WeatherImpactNote (staffing recommendation)
+        Used in ScheduleToolbar for current/upcoming weather
+
+      UPDATE EXISTING COMPONENTS:
+        - ScheduleToolbar: Add ShiftTypeFilter, WeatherBanner
+        - ScheduleGrid > ShiftCard: Add ShiftTypeBadge, show shift type color
+        - ScheduleGrid > ScheduleHeader: Support configurable week start day
+        - EmployeeRow > EmployeeInfo: Add TenureBadge, employment type indicator
+        - ScheduleSummaryBar: Add sales comparison if sales data available
+        - ScheduleView: Add "Print" button to ActionBar
+        - Sidebar Navigation: Add new routes under Team, Reports, Settings
+
+      UPDATE Section 1.2 (Sidebar Navigation):
+        Team section: Add "Cross-Training", "Recognition"
+        Reports section: Add "Sales & Staffing", "Hours Variance"
+        Settings section: Add "Shift Types", "Operating Hours"
+    wave: 3
+    agent: gem-implementer
+    priority: high
+    status: pending
+    dependencies:
+      - "task-001-srs"
+      - "task-002-backend"
+    context_files:
+      - "docs/scope/frontend-scope.md": "Full frontend scope (Sections 1-19)"
+      - "docs/srs/scheduling-srs.md": "SRS with FR-EXCEL-xxx requirements"
+      - "docs/scope/backend-scope.md": "Backend with new API endpoints (after task-002 update)"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 350
+    focus_area: "Section 4.1 (new routes), Section 5 (new components), Section 1.2 (sidebar), Section 6 (restaurant components)"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: false
+    verification:
+      - "Every UI-visible FR-EXCEL-xxx has a corresponding route or component"
+      - "New components follow existing naming and structure conventions"
+      - "Sidebar navigation updated with new entries"
+      - "Print/export features have clear UI specs"
+      - "No actual Excel data in mockups or examples"
+    acceptance_criteria:
+      - "13+ new routes added to Section 4.1"
+      - "7+ new component trees defined (CrossTrainingMatrix, SalesStaffing, PrintableSchedule, CoverageChart, ShiftTypeSelector, EmployeeProfileExtended, WeatherBanner)"
+      - "Existing components updated (ScheduleToolbar, ShiftCard, EmployeeRow, Sidebar)"
+      - "Route guards updated for new pages"
+      - "Traceability matrix updated for new components → FR-EXCEL references"
+    failure_modes:
+      - scenario: "New component trees are too detailed for a scope doc"
+        likelihood: low
+        impact: low
+        mitigation: "Follow existing component tree format and depth level already used in the document"
+
+  - id: "task-005-mobile"
+    title: "Update mobile scope with new screens for Excel-derived features"
+    status: completed
+    completed_at: "2026-03-23"
+    description: |
+      Update mobile-scope.md to add mobile-specific screens and features for Excel-derived requirements.
+      Mobile scope focuses on employee-facing features that make sense on a phone.
+
+      NEW SCREENS to add to Section 3.2 (Screen Inventory):
+        /profile/tenure              — Tenure info + milestone badges
+        /profile/safety-score        — Safety score display
+        /profile/recognition         — My recognition letters
+        /profile/uniform             — Uniform tracking status
+        /profile/availability-pref   — Set availability preference (OA/AM/PM/SS)
+        /cross-training              — My cross-training progress (stations + proficiency)
+        /cross-training/{stationId}  — Station training detail
+        /schedule/print-share        — Shareable/printable schedule (PDF export or share sheet)
+
+        Manager Screens:
+        /manager/cross-training      — Team cross-training matrix (simplified mobile grid)
+        /manager/recognition/create  — Issue recognition letter to employee
+        /manager/weather             — Set/view weather conditions for upcoming days
+        /manager/hours-variance      — Hours wanted vs given overview
+        /manager/sales-staffing      — Sales vs staffing summary (simplified chart)
+
+      NEW SCREEN WIREFRAMES to add to Section 5 (Schedule Screens):
+
+      Schedule View Updates:
+        - Add shift type badge (X1/X2/X3/X4) to shift cards in My Schedule
+        - Add weather icon to day headers when weather data available
+        - Support configurable week start day in week navigation
+
+      My Cross-Training Screen:
+        ┌──────────────────────────────────┐
+        │ ← My Cross-Training              │
+        ├──────────────────────────────────┤
+        │                                  │
+        │ Overall Progress: 3/5 stations   │
+        │ [████████████░░░░░░░░] 60%       │
+        │                                  │
+        │ ┌────────────────────────────┐   │
+        │ │ 🟩 Operations (OP)  ★★★★☆ │   │
+        │ │ Certified: Jan 15, 2026    │   │
+        │ └────────────────────────────┘   │
+        │ ┌────────────────────────────┐   │
+        │ │ 🟩 Makeline (M)     ★★★☆☆ │   │
+        │ │ Certified: Feb 20, 2026    │   │
+        │ └────────────────────────────┘   │
+        │ ┌────────────────────────────┐   │
+        │ │ 🟩 Line (L)         ★★★★★ │   │
+        │ │ Certified: Dec 01, 2025    │   │
+        │ └────────────────────────────┘   │
+        │ ┌────────────────────────────┐   │
+        │ │ 🟥 Cut (C)          Not    │   │
+        │ │                    trained  │   │
+        │ └────────────────────────────┘   │
+        │ ┌────────────────────────────┐   │
+        │ │ 🟥 Delivery (D)     Not    │   │
+        │ │                    trained  │   │
+        │ └────────────────────────────┘   │
+        └──────────────────────────────────┘
+
+      My Recognition Screen:
+        ┌──────────────────────────────────┐
+        │ ← My Recognition                 │
+        ├──────────────────────────────────┤
+        │                                  │
+        │ ┌────────────────────────────┐   │
+        │ │ 🌟 Great Job               │   │
+        │ │ Mar 15, 2026               │   │
+        │ │ "Excellent performance     │   │
+        │ │  during Friday rush"       │   │
+        │ └────────────────────────────┘   │
+        │ ┌────────────────────────────┐   │
+        │ │ 👋 Welcome                  │   │
+        │ │ Jan 10, 2026               │   │
+        │ │ "Welcome to the team!"     │   │
+        │ └────────────────────────────┘   │
+        └──────────────────────────────────┘
+
+      UPDATE existing sections:
+        - Section 3.2 More Menu: Add cross-training, recognition, uniform, availability pref links
+        - Section 3.2 Manager Screens: Add cross-training matrix, recognition create, weather, hours variance
+        - Section 5.1 (My Schedule): Note shift type badge on shift cards
+        - Section 5.2 (Shift Detail): Add shift type display
+        - Section 17 (Traceability): Add FR-EXCEL references for new screens
+
+      OFFLINE capabilities (Section 10):
+        - Cross-training data cached for offline viewing
+        - Recognition history cached for offline viewing
+        - Schedule with shift types cached (already covered by schedule caching)
+    wave: 3
+    agent: gem-implementer
+    priority: medium
+    status: pending
+    dependencies:
+      - "task-001-srs"
+      - "task-002-backend"
+    context_files:
+      - "docs/scope/mobile-scope.md": "Full mobile scope (Sections 1-17)"
+      - "docs/srs/scheduling-srs.md": "SRS with FR-EXCEL-xxx requirements"
+      - "docs/scope/backend-scope.md": "Backend with new API endpoints (after task-002 update)"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 250
+    focus_area: "Section 3.2 (screen inventory), Section 5 (schedule screens), new screen wireframes"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: standard
+    security_sensitive: false
+    verification:
+      - "All employee-facing FR-EXCEL features have mobile screens"
+      - "Manager-facing features have simplified mobile views"
+      - "New screens added to navigation inventory (Section 3.2)"
+      - "Existing schedule screens updated with shift type badges"
+      - "Traceability matrix updated"
+      - "No actual Excel data in wireframes"
+    acceptance_criteria:
+      - "8+ new employee screens added to inventory"
+      - "5+ new manager screens added to inventory"
+      - "At least 2 new screen wireframes (cross-training, recognition)"
+      - "Existing schedule screens annotated with shift type and weather additions"
+      - "More Menu updated with new navigation links"
+      - "Traceability matrix has FR-EXCEL references for all new screens"
+    failure_modes:
+      - scenario: "Mobile scope doc becomes very long with all new wireframes"
+        likelihood: low
+        impact: low
+        mitigation: "Keep wireframes concise (ASCII art style matching existing doc conventions). Only add wireframes for genuinely new screen patterns."

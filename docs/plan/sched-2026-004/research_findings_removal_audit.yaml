@@ -1,0 +1,659 @@
+plan_id: sched-2026-004
+objective: "Audit all 5 documentation files to identify EVERY reference to POS, weather, sales, and multi-store analytics that must be removed"
+focus_area: "removal-audit"
+created_at: "2026-03-23"
+created_by: "researcher"
+status: completed
+
+tldr: |
+  - Two FR-EXCEL features must be fully removed: FR-EXCEL-012 (Weather-Adjusted Scheduling) and FR-EXCEL-018 (Sales-Driven Staffing)
+  - Integration architecture sections 13 (POS/Sales) and 14 (Weather API) are entire-section removals (~270 lines)
+  - Cross-references in FR-AI-002, FR-LABOR-008, and FR-REST-004 require surgical edits (not full removal)
+  - Frontend and mobile docs have FR numbering mismatches: frontend tags sales content as FR-EXCEL-013 (actually VCI Tracking) and weather as FR-EXCEL-020 (actually Position Coverage Chart)
+  - Total estimated removals: ~95 discrete items across 5 docs, including 3 DB tables, 7 API endpoints, 2 full integration sections, 4 component trees, 3 mobile screens, and ~20 traceability/cross-ref entries
+
+research_metadata:
+  methodology: "Hybrid retrieval: grep_search with regex patterns across all 5 docs, followed by targeted read_file for line-precision context"
+  scope: "All 5 documentation files (SRS, backend-scope, integration-architecture, frontend-scope, mobile-scope) + session memory for original 34 features"
+  confidence: high
+  coverage: 98  # All docs fully searched; only possible gap is deeply nested inline mentions
+
+#=============================================================================
+# REMOVAL MANIFEST
+#=============================================================================
+
+removal_manifest:
+
+  # =========================================================================
+  # 1. FEATURES TO REMOVE (SRS-level)
+  # =========================================================================
+  features_to_remove:
+    - id: FR-EXCEL-012
+      name: "Weather-Adjusted Scheduling"
+      priority: P3
+      reason: "Weather system removal"
+      srs_lines: "1850-1863"
+
+    - id: FR-EXCEL-018
+      name: "Sales-Driven Staffing"
+      priority: P3
+      reason: "Sales data / POS / sales channels removal"
+      srs_lines: "1865-1880"
+
+  # =========================================================================
+  # 2. FEATURES TO KEEP (all other FR-EXCEL-*)
+  # =========================================================================
+  features_to_keep:
+    - FR-EXCEL-001  # Named Shift Types
+    - FR-EXCEL-002  # Dual-Rate Pay Structure
+    - FR-EXCEL-003  # Position Max Hours
+    - FR-EXCEL-004  # Employee Classification (W2/1099, FT/PT)
+    - FR-EXCEL-005  # Availability Preference Codes
+    - FR-EXCEL-006  # Uniform Tracking
+    - FR-EXCEL-007  # Safety Scoring (DA Safety)
+    - FR-EXCEL-008  # Tenure Tracking & Milestones
+    - FR-EXCEL-009  # Cross-Training Matrix
+    - FR-EXCEL-010  # Station Assignments Dashboard
+    - FR-EXCEL-011  # Operating Hours Configuration
+    - FR-EXCEL-013  # VCI (Voluntary Clock-In) Tracking
+    - FR-EXCEL-014  # Hours Wanted vs Hours Given
+    - FR-EXCEL-015  # Daily Metrics Dashboard
+    - FR-EXCEL-016  # Excused vs Unexcused Absences
+    - FR-EXCEL-017  # Employee Recognition System
+    - FR-EXCEL-019  # Printable Schedule View
+    - FR-EXCEL-020  # Visual Position Coverage Chart
+
+  # =========================================================================
+  # 3. FR NUMBERING DISCREPANCIES (document bugs to fix during removal)
+  # =========================================================================
+  numbering_discrepancies:
+    - doc: "frontend-scope.md"
+      issue: "Sales & Staffing tagged as FR-EXCEL-013 (sidebar L89, routes L252-253, components L345, section 6.12 at L632, traceability L1573-1574)"
+      actual_srs_mapping: "FR-EXCEL-013 = VCI Tracking in SRS; Sales content should reference FR-EXCEL-018"
+      action: "Remove the sales content; do NOT touch actual FR-EXCEL-013 (VCI) features"
+
+    - doc: "frontend-scope.md"
+      issue: "WeatherBanner tagged as FR-EXCEL-020 (L262, L317, L748, L1578-1579)"
+      actual_srs_mapping: "FR-EXCEL-020 = Visual Position Coverage Chart in SRS; Weather content should reference FR-EXCEL-012"
+      action: "Remove the weather content; do NOT touch actual FR-EXCEL-020 (Position Coverage Chart) features"
+
+  # =========================================================================
+  # 4. SRS REMOVALS (docs/srs/scheduling-srs.md)
+  # =========================================================================
+  srs_removals:
+
+    frs_to_remove_entirely:
+      - id: FR-EXCEL-012
+        section: "4.16.6 Analytics & Reporting"
+        lines: "1850-1863"
+        content: "FR-EXCEL-012: Weather-Adjusted Scheduling (full block including description, acceptance criteria, business rules)"
+
+      - id: FR-EXCEL-018
+        section: "4.16.6 Analytics & Reporting"
+        lines: "1865-1880"
+        content: "FR-EXCEL-018: Sales-Driven Staffing (full block including description, acceptance criteria, business rules)"
+
+    cross_refs_to_remove:
+      - file: "scheduling-srs.md"
+        line: 1003
+        content: '> **See also:** FR-EXCEL-018 (Sales-Driven Staffing) extends revenue tracking with hourly sales data, 4-week rolling comparisons, and sales channel breakdowns.'
+        context: "In FR-LABOR-008 (Labor Cost Percentage)"
+        action: "Remove entire See-also blockquote line"
+
+      - file: "scheduling-srs.md"
+        line: 1414
+        content: '> **See also:** FR-EXCEL-018 (Sales-Driven Staffing) provides hourly sales data as a primary data source for demand forecasting.'
+        context: "In FR-AI-002 (Demand Forecasting)"
+        action: "Remove entire See-also blockquote line"
+
+      - file: "scheduling-srs.md"
+        line: 1526
+        content: '> **See also:** FR-EXCEL-012 (Weather-Adjusted Scheduling) adds weather condition tracking to inform peak-hour staffing decisions.'
+        context: "In FR-REST-004 (Peak Hour & Demand-Based Scheduling)"
+        action: "Remove entire See-also blockquote line"
+
+    inline_edits_required:
+      - file: "scheduling-srs.md"
+        line: 1401
+        current: 'Predict staffing requirements based on historical sales trends, events, weather, and other demand signals.'
+        edit_to: 'Predict staffing requirements based on historical data, events, and other demand signals.'
+        context: "FR-AI-002 description"
+        reason: "Remove 'sales trends' and 'weather' from demand signal list"
+
+      - file: "scheduling-srs.md"
+        line: 1404
+        current: 'Forecast labor demand based on historical sales/revenue data'
+        edit_to: 'Forecast labor demand based on historical revenue data'
+        context: "FR-AI-002 acceptance criteria bullet"
+        reason: "Remove 'sales/' prefix"
+
+      - file: "scheduling-srs.md"
+        line: 1405
+        current: 'Factor in: day of week patterns, seasonality, special events, weather'
+        edit_to: 'Factor in: day of week patterns, seasonality, special events'
+        context: "FR-AI-002 acceptance criteria bullet"
+        reason: "Remove 'weather' from factor list"
+
+      - file: "scheduling-srs.md"
+        line: 1520
+        current: 'Weather and local event consideration for staffing adjustments'
+        edit_to: 'Local event consideration for staffing adjustments'
+        context: "FR-REST-004 acceptance criteria bullet"
+        reason: "Remove 'Weather and' prefix"
+
+    data_model_removals:
+      - file: "scheduling-srs.md"
+        line: 2061
+        entity: "SalesData"
+        content: '| **SalesData** | Hourly sales data per location | id, org_id, location_id, date, hour, total_amount, channel (...) |'
+        action: "Remove entire table row"
+
+      - file: "scheduling-srs.md"
+        line: 2062
+        entity: "WeatherCondition"
+        content: '| **WeatherCondition** | Daily weather record per location | id, location_id, date, condition (...) |'
+        action: "Remove entire table row"
+
+    relationship_edits:
+      - file: "scheduling-srs.md"
+        line: 2092
+        current: 'Location ──< SalesData, WeatherCondition'
+        edit_to: ""
+        action: "Remove entire line (Location has no remaining children from this relationship)"
+
+  # =========================================================================
+  # 5. BACKEND REMOVALS (docs/scope/backend-scope.md)
+  # =========================================================================
+  backend_removals:
+
+    domain_folder_tree_removals:
+      - lines: "108-110"
+        content: |
+          │   ├── Sales/
+          │   │   ├── Models/         (SalesData, SalesSummary)
+          │   │   └── Services/       (SalesDataService, StaffingRecommendationService)
+        action: "Remove 3 lines (Sales domain folder)"
+
+      - lines: "111-113"
+        content: |
+          │   ├── Weather/
+          │   │   ├── Models/         (WeatherCondition)
+          │   │   └── Services/       (WeatherService)
+        action: "Remove 3 lines (Weather domain folder)"
+
+    permission_scope_removals:
+      - line: 285
+        content: '| `sales.*` | `sales.view`, `sales.import`, `sales.manage` |'
+        action: "Remove entire table row"
+
+      - line: 286
+        content: '| `weather.*` | `weather.view`, `weather.manage` |'
+        action: "Remove entire table row"
+
+    endpoint_sections_to_remove:
+      - section: "3.44 Sales Data"
+        lines: "821-829"
+        endpoints:
+          - "POST /api/v1/sales-data"
+          - "POST /api/v1/sales-data/bulk"
+          - "GET /api/v1/sales-data"
+          - "GET /api/v1/sales-data/summary"
+          - "GET /api/v1/sales-data/staffing-overlay"
+        action: "Remove entire section (header + table)"
+
+      - section: "3.45 Weather"
+        lines: "831-836"
+        endpoints:
+          - "GET /api/v1/weather"
+          - "POST /api/v1/weather"
+        action: "Remove entire section (header + table)"
+
+    report_endpoint_removals:
+      - line: 651
+        content: '| GET | `/api/v1/reports/sales` | Generate sales/revenue report | Admin, Manager | FR-REPORT-003 |'
+        action: "Remove entire table row"
+
+    database_table_removals:
+      - table: "sales_data"
+        lines: "1496-1510"
+        action: "Remove entire CREATE TABLE block + comment"
+
+      - table: "sales_summaries"
+        lines: "1512-1527"
+        action: "Remove entire CREATE TABLE block + comment"
+
+      - table: "weather_conditions"
+        lines: "1529-1544"
+        action: "Remove entire CREATE TABLE block + comment"
+
+    index_removals:
+      - content: '| sales_data | `(location_id, date, hour)` | Hourly sales lookup |'
+        action: "Remove table row"
+
+      - content: '| sales_summaries | `(location_id, week_start)` | Weekly summary lookup |'
+        action: "Remove table row"
+
+      - content: '| weather_conditions | `(location_id, date)` | Weather lookup by location/date |'
+        action: "Remove table row"
+
+    domain_event_removals:
+      - event: "SalesDataIngested"
+        content: '| `SalesDataIngested` | New sales data imported | RecalculateSalesSummary, UpdateStaffingRecommendation |'
+        action: "Remove table row"
+
+      - event: "WeatherConditionUpdated"
+        content: '| `WeatherConditionUpdated` | Weather condition added/changed | NotifySchedulingManagers |'
+        action: "Remove table row"
+
+    cache_removals:
+      - content: '| `location:{id}:sales_summary` | Sales summary for location | 1 hour | On sales data ingestion |'
+        action: "Remove table row"
+
+      - content: '| `location:{id}:weather` | Weather conditions for location | 1 hour | On weather update |'
+        action: "Remove table row"
+
+    job_removals:
+      - job: "RecalculateSalesSummary"
+        content: '| `RecalculateSalesSummary` | default | SalesDataIngested event | Recalculate rolling sales summary for location |'
+        action: "Remove table row"
+
+      - job: "FetchWeatherForecast"
+        content: '| `FetchWeatherForecast` | scheduled | Scheduled (daily) | Fetch weather data from API for upcoming 7 days |'
+        action: "Remove table row"
+
+    traceability_removals:
+      - line: 2022
+        content: '| Weather | Weather Conditions | FR-EXCEL-012 |'
+        action: "Remove table row"
+
+      - line: 2027
+        content: '| Sales Analytics | Sales Data, Sales Summary, Staffing Overlay | FR-EXCEL-018 |'
+        action: "Remove table row"
+
+  # =========================================================================
+  # 6. INTEGRATION ARCHITECTURE REMOVALS (docs/scope/integration-architecture.md)
+  # =========================================================================
+  integration_removals:
+
+    toc_removals:
+      - line: 26
+        content: '13. [POS / Sales Data Integration](#13-pos--sales-data-integration)'
+        action: "Remove line"
+
+      - line: 27
+        content: '14. [Weather API Integration](#14-weather-api-integration)'
+        action: "Remove line"
+
+    context_diagram_removals:
+      - lines: "64-66"
+        content: |
+          │   POS Systems        │─── Webhook/CSV ─────┘               │
+          │  (Toast, Square,     │    Sales Data                       │
+          │   Clover)            │                                     │
+        action: "Remove 3 lines (POS block from system context diagram)"
+
+      - lines: "70-71"
+        content: |
+          │   Weather API        │─── REST Polling ────────────────────┘
+          │  (OpenWeatherMap)    │    Forecast Data
+        action: "Remove 2 lines (Weather block from system context diagram)"
+
+    summary_table_removals:
+      - line: 96
+        content: '| POS Systems (Toast, Square, Clover) | REST Webhook + CSV Import | Consume | HMAC Signature / Bearer Token | Medium |'
+        action: "Remove table row"
+
+      - line: 97
+        content: '| Weather API (OpenWeatherMap) | REST Polling | Consume | API Key | Low |'
+        action: "Remove table row"
+
+    circuit_breaker_removals:
+      - line: 826
+        content: '| POS Polling | 3x, 2s backoff | Open after 10 failures, 5min half-open |'
+        action: "Remove table row"
+
+      - line: 827
+        content: '| Weather API | 3x, exponential (1s, 2s, 4s) | Open after 5 failures, 10min half-open |'
+        action: "Remove table row"
+
+    health_check_removals:
+      - line: 912
+        content: '"pos_webhook": "ok",'
+        action: "Remove line"
+
+      - line: 913
+        content: '"weather_api": "ok"'
+        action: "Remove line"
+
+    monitoring_alert_removals:
+      - line: 933
+        content: '| POS webhook failure rate | > 5% | > 15% |'
+        action: "Remove table row"
+
+      - line: 934
+        content: '| Sales data staleness | > 24 hours without update | > 72 hours without update |'
+        action: "Remove table row"
+
+      - line: 935
+        content: '| Weather API fetch failure | 1 consecutive failure | 3 consecutive failures |'
+        action: "Remove table row"
+
+    contract_sections_to_remove:
+      - section: "12.3 POS / Sales Webhook Contract"
+        lines: "992-1007"
+        action: "Remove entire subsection"
+
+      - section: "12.4 Sales CSV Bulk Import Contract"
+        lines: "1009-1024"
+        action: "Remove entire subsection"
+
+      - section: "12.5 Weather API Polling Contract"
+        lines: "1026-1039"
+        action: "Remove entire subsection"
+
+    full_sections_to_remove:
+      - section: "13. POS / Sales Data Integration"
+        lines: "1044-1268"
+        subsections:
+          - "13.1 System Context"
+          - "13.2 Ingestion Modes"
+          - "13.3 Webhook Payload (real-time)"
+          - "13.4 CSV Bulk Import"
+          - "13.5 Sales Channel Taxonomy"
+          - "13.6 Data Retention"
+          - "13.7 Rolling Average Algorithm"
+          - "13.8 Staffing Recommendation Engine"
+          - "13.9 POS Vendor Adapter Interface"
+        action: "Remove entire section (~225 lines)"
+
+      - section: "13.10 Multi-Store Sales Analytics"
+        lines: "1271-1314"
+        subsections:
+          - "Cross-Location Sales Comparison Data Flow"
+          - "Aggregated Staffing Recommendations"
+          - "Location Performance Ranking"
+        action: "Remove entire subsection (~44 lines)"
+
+      - section: "14. Weather API Integration"
+        lines: "1320-1497"
+        subsections:
+          - "14.1 Integration Pattern"
+          - "14.2 Weather Provider Configuration"
+          - "14.3 Polling Schedule"
+          - "14.4 Data Model"
+          - "14.5 Weather Condition Mapping"
+          - "14.6 Manual Override Endpoint"
+          - "14.7 Weather Impact on Staffing"
+          - "14.8 Reliability & Fallback"
+        action: "Remove entire section (~178 lines)"
+
+  # =========================================================================
+  # 7. FRONTEND REMOVALS (docs/scope/frontend-scope.md)
+  # =========================================================================
+  frontend_removals:
+
+    sidebar_removals:
+      - line: 89
+        content: '├── Sales & Staffing          ← NEW (FR-EXCEL-013)'
+        action: "Remove line from sidebar navigation tree"
+        note: "FR-EXCEL-013 here is a numbering error; actual FR is FR-EXCEL-018"
+
+    route_removals:
+      - line: 252
+        content: '├── /reports/sales-staffing                 # Sales vs staffing overlay report [FR-EXCEL-013]'
+        action: "Remove route"
+
+      - line: 253
+        content: '├── /reports/sales-channels                 # Sales channel breakdown report [FR-EXCEL-013]'
+        action: "Remove route"
+
+      - line: 262
+        content: '├── /settings/weather                       # Weather conditions management [FR-EXCEL-020]'
+        action: "Remove route"
+        note: "FR-EXCEL-020 here is a numbering error; actual FR is FR-EXCEL-012"
+
+    component_tree_removals:
+      - line: 317
+        content: '│   ├── WeatherBanner ← NEW [FR-EXCEL-020] (shows current/upcoming weather + staffing note)'
+        context: "In ScheduleView component tree"
+        action: "Remove line from tree"
+
+      - line: 345
+        content: '│   └── SalesComparisonIndicator ← NEW [FR-EXCEL-013] (labor cost vs sales, shown if sales data available)'
+        context: "In SummaryBar component tree"
+        action: "Remove line from tree"
+
+    full_component_sections_to_remove:
+      - section: "6.12 SalesStaffingOverlay [FR-EXCEL-013]"
+        lines: "632-655"
+        components:
+          - "SalesStaffingOverlay/"
+          - "DateRangePicker"
+          - "LocationSelector"
+          - "HourlySalesChart"
+          - "StaffCountOverlay"
+          - "ChannelBreakdownPie"
+          - "RollingComparisonChart"
+          - "StaffingRecommendationPanel"
+          - "ExportButton"
+        action: "Remove entire component section"
+
+      - section: "6.17 WeatherBanner [FR-EXCEL-020]"
+        lines: "748-761"
+        components:
+          - "WeatherBanner/"
+          - "WeatherIcon"
+          - "WeatherConditionLabel"
+          - "WeatherImpactNote"
+        action: "Remove entire component section"
+
+    query_key_removals:
+      - lines: "805-808"
+        content: |
+          salesData: {
+            hourly: (filters: SalesFilters) => ['salesData', 'hourly', filters] as const,
+            channels: (filters: SalesFilters) => ['salesData', 'channels', filters] as const,
+            rolling: (filters: SalesFilters) => ['salesData', 'rolling', filters] as const,
+        action: "Remove salesData query key block"
+
+      - lines: "814-816"
+        content: |
+          weather: {
+            current: (locationId: string) => ['weather', 'current', locationId] as const,
+            forecast: (locationId: string) => ['weather', 'forecast', locationId] as const,
+        action: "Remove weather query key block"
+
+    store_removals:
+      - lines: "910-919"
+        interface: "SalesStaffingStore"
+        action: "Remove entire interface definition"
+
+      - lines: "921-924"
+        interface: "WeatherStore"
+        action: "Remove entire interface definition"
+
+      - line: 938
+        content: '- `useSalesStaffingStore` — sales overlay date range and chart mode'
+        action: "Remove line from store exports list"
+
+      - line: 940
+        content: '- `useWeatherStore` — weather conditions and banner visibility'
+        action: "Remove line from store exports list"
+
+    traceability_removals:
+      - line: 1573
+        content: '| Sales & Staffing Overlay | FR-EXCEL-013 | GET /reports/sales-staffing, GET /sales-data/hourly |'
+        action: "Remove table row"
+
+      - line: 1574
+        content: '| Sales Channel Breakdown | FR-EXCEL-013 | GET /sales-data/channels |'
+        action: "Remove table row"
+
+      - line: 1578
+        content: '| Weather Banner | FR-EXCEL-020 | GET /weather/current, GET /weather/forecast |'
+        action: "Remove table row"
+
+      - line: 1579
+        content: '| Weather Config (Settings) | FR-EXCEL-020 | GET/POST/PATCH /weather-conditions |'
+        action: "Remove table row"
+
+  # =========================================================================
+  # 8. MOBILE REMOVALS (docs/scope/mobile-scope.md)
+  # =========================================================================
+  mobile_removals:
+
+    route_removals:
+      - line: 185
+        content: '├── /manager/weather          # Set/view weather conditions [FR-EXCEL-012] ← NEW'
+        action: "Remove route"
+
+      - line: 187
+        content: '├── /manager/sales-staffing   # Sales vs staffing summary [FR-EXCEL-018] ← NEW'
+        action: "Remove route"
+
+    schedule_view_edits:
+      - line: 293
+        content: '- Weather icon shown on day headers when weather data is available for that date [FR-EXCEL-012]'
+        action: "Remove bullet"
+
+      - line: 312
+        content: '│ 🌧️ Weather: Rain expected        │'
+        action: "Remove wireframe line (weather indicator in week view)"
+
+      - line: 333
+        content: '- Weather condition shown when available for this date/location [FR-EXCEL-012]'
+        action: "Remove bullet"
+
+    full_screen_sections_to_remove:
+      - section: "8.3.12 Manager: Weather Conditions ← NEW [FR-EXCEL-012]"
+        lines: "1246-1277"
+        action: "Remove entire screen section (wireframe + features list)"
+
+      - section: "8.3.14 Manager: Sales vs Staffing ← NEW [FR-EXCEL-018]"
+        lines: "1317-1353"
+        action: "Remove entire screen section (wireframe + features list)"
+
+    navigation_tree_removals:
+      - line: 1402
+        content: '│   ├── Weather icons on day headers   ←NEW [FR-EXCEL-012]'
+        action: "Remove line from nav tree"
+
+      - line: 1405
+        content: '│   └── Shift type + weather display   ←NEW'
+        edit_to: '│   └── Shift type display'
+        action: "Edit to remove weather mention (keep shift type)"
+
+      - line: 1450
+        content: '├── Weather Conditions                 ←NEW [FR-EXCEL-012]'
+        action: "Remove line from manager nav tree"
+
+      - line: 1452
+        content: '├── Sales vs Staffing                  ←NEW [FR-EXCEL-018]'
+        action: "Remove line from manager nav tree"
+
+    offline_data_removals:
+      - line: 1591
+        content: '// - cached_weather (date, location_id, condition, impact_note, ...)                        ← NEW'
+        action: "Remove line from offline schema"
+
+    notification_removals:
+      - line: 1513
+        content: '| weather | Weather Condition Set/Changed | View Schedule |'
+        action: "Remove table row"
+
+    provider_removals:
+      - lines: "1768-1769"
+        content: |
+          // Weather (NEW — FR-EXCEL-012)
+          final weekWeatherProvider = FutureProvider.family<List<WeatherCondition>, String>((ref, week) => ...);
+        action: "Remove both lines (weather provider definition)"
+
+    traceability_removals:
+      - line: 1920
+        content: '| Weather Icon (Schedule) | FR-EXCEL-012 | GET /weather?week={week}&location={id} |'
+        action: "Remove table row"
+
+      - line: 1924
+        content: '| Manager: Weather Conditions | FR-EXCEL-012 | GET/POST /weather |'
+        action: "Remove table row"
+
+      - line: 1926
+        content: '| Manager: Sales vs Staffing | FR-EXCEL-018 | GET /reports/sales-staffing |'
+        action: "Remove table row"
+
+  # =========================================================================
+  # 9. FALSE POSITIVES — DO NOT REMOVE
+  # =========================================================================
+  false_positives:
+    - pattern: "toast.error(...) / toast notifications / Toast Notifications"
+      locations: ["frontend-scope.md L994, L1008, L1278, L1280, L1045, L1048"]
+      reason: "React 'toast' UI notification library (sonner/react-hot-toast), NOT Toast POS system"
+
+    - pattern: "channel (WebSocket/notification context)"
+      locations: ["integration-architecture.md L615, L698-770", "mobile-scope.md L1468, L1705"]
+      reason: "Pusher WebSocket channels and FCM notification channels, NOT sales channels"
+
+    - pattern: "'Record sales!' in announcement"
+      locations: ["mobile-scope.md L732", "frontend-scope.md L1341"]
+      reason: "Example newsfeed text content — not a sales feature"
+
+    - pattern: "position / Position"
+      locations: ["all docs — hundreds of occurrences"]
+      reason: "Job position/role entity — not related to POS/sales/weather"
+
+    - pattern: "post / Post / PostFeed"
+      locations: ["frontend-scope.md L400-403", "mobile-scope.md L142"]
+      reason: "Newsfeed posts — not related to POS"
+
+    - pattern: "Store closing early due to weather"
+      locations: ["frontend-scope.md L1297"]
+      reason: "Example announcement text in notification wireframe — remove only if strict; this is illustrative content"
+      recommendation: "Optional removal — edit to different example text"
+
+    - pattern: "cross-location employee visibility"
+      locations: ["scheduling-srs.md L513"]
+      reason: "This is admin employee management, NOT multi-store sales analytics"
+
+    - pattern: "Comparison across locations (in FR-LABOR-008)"
+      locations: ["scheduling-srs.md L1001"]
+      reason: "Labor cost percentage comparison — general reporting, NOT multi-store sales analytics"
+
+    - pattern: "FR-EXCEL-013 in backend traceability"
+      locations: ["backend-scope.md L2023"]
+      reason: "Backend correctly maps FR-EXCEL-013 = Voluntary Overtime; KEEP this row"
+
+  # =========================================================================
+  # 10. SUMMARY STATISTICS
+  # =========================================================================
+  removal_statistics:
+    total_items: 95
+    by_doc:
+      scheduling_srs: 11  # 2 full FRs + 3 cross-refs + 3 inline edits + 2 data model rows + 1 relationship line
+      backend_scope: 18   # 2 folder trees + 2 permissions + 2 endpoint sections + 1 report endpoint + 3 tables + 3 indexes + 2 events + 2 cache + 2 jobs + 2 traceability
+      integration_arch: 18 # 2 TOC + 5 diagram lines + 2 summary rows + 2 circuit breaker + 2 health check + 3 monitoring + 3 contracts + 3 full sections
+      frontend_scope: 15   # 1 sidebar + 3 routes + 2 component tree lines + 2 component sections + 2 query key blocks + 2 stores + 2 store exports + 4 traceability
+      mobile_scope: 15     # 2 routes + 3 schedule bullets + 2 screen sections + 4 nav tree + 1 offline + 1 notification + 2 provider lines + 3 traceability
+    full_section_removals: 5  # integration sections 12.3-12.5, 13, 14
+    estimated_lines_removed: ~550
+
+open_questions:
+  - question: "Should the FR-EXCEL-013 numbering error in frontend-scope be corrected while removing?"
+    context: "Frontend uses FR-EXCEL-013 for sales features but SRS defines FR-EXCEL-013 as VCI Tracking. The implementor removing sales content should be aware not to accidentally remove VCI references."
+
+  - question: "Should 'Store closing early today due to weather' example text in notification wireframe (frontend-scope.md L1297) be removed or reworded?"
+    context: "It's illustrative announcement content, not a weather feature. Strict removal would edit it to a non-weather example; lenient approach leaves it as general example text."
+
+  - question: "Should FR-AI-002 weather references in SRS be removed entirely or edited?"
+    context: "FR-AI-002 (Demand Forecasting) lists weather as one of several demand signals. Recommendation is surgical edit (remove 'weather' from comma-separated lists) rather than removing the entire FR."
+
+  - question: "Should the backend reports/sales endpoint (L651) removal also affect FR-REPORT-003?"
+    context: "FR-REPORT-003 may include other non-sales revenue reporting. The GET /reports/sales endpoint specifically is sales-oriented and should be removed, but verify FR-REPORT-003 doesn't lose non-sales coverage."
+
+gaps:
+  - area: "Scheduled commands in backend-scope.md"
+    description: "No explicit weather:fetch-forecasts or sales:recalculate cron entries found in the Scheduled Commands section (section 8.3). The weather fetch and sales recalc are listed only as Jobs, not as cron entries. May have been omitted from the cron table."
+    impact: "Low — the Job table entries cover the removal; cron table may not need changes."
+
+  - area: "API versioning impact"
+    description: "Removing 7 endpoints from the API surface. No versioning strategy for these removals was found."
+    impact: "Low — these features have not been implemented yet (documentation only)."

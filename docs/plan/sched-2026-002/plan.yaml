@@ -1,0 +1,683 @@
+plan_id: sched-2026-002
+objective: |
+  Overhaul 5 existing documentation files to refocus the system as a Restaurant Shift Scheduling System.
+  Key changes: Remove POS integration, remove Central Auth (replace with Laravel Sanctum), remove detailed
+  payroll specs (replace with future-phase note), add restaurant-specific terminology and features
+  (FOH/BOH, kitchen stations, server sections, peak hours, seasonal staff, tip pools, food safety certs).
+  Focus on backend + frontend UX as primary development targets; deprioritize mobile to a future phase.
+created_at: "2026-03-23"
+created_by: "gem-planner"
+status: pending_approval
+research_confidence: high
+
+tldr: |
+  3-wave plan to overhaul 5 documentation files. Wave 1 updates the SRS (master reference) to remove POS,
+  Central Auth, and detailed payroll specs while adding restaurant-specific roles, features, and terminology.
+  Wave 2 updates Backend Scope and Integration Architecture in parallel (both depend on SRS).
+  Wave 3 updates Frontend Scope and Mobile Scope in parallel (depend on Wave 2 outputs).
+  All tasks are documentation edits — no code. Each task has explicit add/remove/update instructions.
+
+open_questions:
+  - "Tip pool calculation rules: per-shift, per-day, per-pay-period? How are tip pool shares distributed (by hours, by role, by custom split)?"
+  - "Food safety certification types to track: ServSafe, TIPS alcohol, Food Handler Card, allergen training — which are mandatory vs optional?"
+  - "Peak hour staffing rules: should these be configurable per-location or global? Auto-enforce minimums or advisory-only?"
+  - "Seasonal staff: separate role/flag, or a status on existing employees? Different permission levels for seasonal vs permanent?"
+  - "Side work task templates: configurable per-location? Default lists for FOH vs BOH?"
+
+pre_mortem:
+  overall_risk_level: low
+  critical_failure_modes:
+    - scenario: "Incomplete removal — POS, Central Auth, or Payroll references left scattered in documents"
+      likelihood: medium
+      impact: medium
+      mitigation: |
+        Each task explicitly lists search terms to find and remove (e.g., "Central Auth", "POS", "PayrollAdapter").
+        Verification step requires grep-based confirmation of complete removal.
+    - scenario: "Cross-document inconsistency — SRS updated but scope docs still reference old patterns"
+      likelihood: medium
+      impact: high
+      mitigation: |
+        Wave structure ensures SRS is updated first. Wave 2/3 tasks reference the updated SRS.
+        Contracts define the interface changes that downstream tasks must adopt.
+    - scenario: "Restaurant features too generic — missing domain-specific depth"
+      likelihood: low
+      impact: medium
+      mitigation: |
+        Each task includes a checklist of restaurant-specific additions (FOH/BOH roles, station assignments,
+        section maps, food safety certs, tip pools, peak hours, seasonal staff, side work).
+    - scenario: "Payroll removal too aggressive — loses useful labor cost tracking"
+      likelihood: low
+      impact: medium
+      mitigation: |
+        Keep labor cost management features (FR-COST-*). Only remove payroll export/sync details.
+        Add a single note about future 3rd-party payroll API integration.
+  assumptions:
+    - "All 5 target documents exist and follow the structure created by sched-2026-001"
+    - "Laravel Sanctum is the agreed-upon auth mechanism (email/password login + API tokens)"
+    - "NATS integration for hiring system sync is retained — it is unrelated to POS"
+    - "'Restaurant' focus means single-concept restaurants, not multi-brand/franchise (no franchise management)"
+    - "Tip pool features are tracking/reporting only — the system does not process actual tip payments"
+    - "Mobile is deprioritized but its scope document is kept for future reference"
+
+implementation_specification:
+  code_structure: |
+    No code — documentation edits only. All 5 files are in-place updates:
+    - docs/srs/scheduling-srs.md (master SRS — updated first)
+    - docs/scope/backend-scope.md (Laravel backend scope)
+    - docs/scope/frontend-scope.md (Next.js frontend scope)
+    - docs/scope/integration-architecture.md (integration specs)
+    - docs/scope/mobile-scope.md (Flutter mobile scope — deprioritized)
+  affected_areas:
+    - "docs/srs/ — SRS document overhaul"
+    - "docs/scope/ — all 4 scope documents updated"
+  component_details:
+    - component: "SRS Document (scheduling-srs.md)"
+      responsibility: |
+        Master reference document. Must be updated first to establish the new restaurant-focused
+        terminology, roles, features, and auth model that all scope documents will reference.
+      interfaces:
+        - "Updated requirement IDs (FR-XXX-NNN) — new IDs for restaurant features, removed IDs for POS/payroll"
+        - "Updated role definitions (restaurant-specific: Server, Host, Bartender, Line Cook, etc.)"
+        - "Updated auth model (Laravel Sanctum replaces Central Auth)"
+        - "Updated glossary (restaurant terms added, POS removed)"
+    - component: "Backend Scope (backend-scope.md)"
+      responsibility: |
+        Laravel backend technical spec. Remove POS adapters, Central Auth JWT validation, payroll
+        exports. Add Sanctum auth, restaurant-specific endpoints and tables.
+      interfaces:
+        - "Updated API endpoint inventory (new station/section/cert/tip-pool endpoints)"
+        - "Updated DB schema (new restaurant-specific tables)"
+        - "Updated auth middleware (Sanctum instead of JWT/JWKS)"
+    - component: "Integration Architecture (integration-architecture.md)"
+      responsibility: |
+        Integration specs. Remove Central Auth, POS, and Payroll sections entirely.
+        Add brief Sanctum auth note. Keep NATS, Calendar, FCM, SMS/Email, WebSocket.
+      interfaces:
+        - "Simplified integration landscape (fewer external systems)"
+        - "Auth section replaced with self-contained Sanctum note"
+    - component: "Frontend Scope (frontend-scope.md)"
+      responsibility: |
+        Next.js frontend spec. Remove Central Auth login flow, POS settings, payroll pages.
+        Add restaurant-specific views (station view, section map, FOH/BOH split, food safety dashboard).
+      interfaces:
+        - "Updated route map (new restaurant pages, removed POS/payroll pages)"
+        - "Updated component tree (restaurant-specific components)"
+    - component: "Mobile Scope (mobile-scope.md)"
+      responsibility: |
+        Flutter mobile spec. Add future-phase disclaimer. Replace OAuth2 PKCE with Sanctum tokens.
+        Remove POS and payroll references. Keep restaurant scheduling features.
+      interfaces:
+        - "Updated auth flow (Sanctum tokens)"
+        - "Future-phase status noted prominently"
+  dependencies:
+    - component: "Backend Scope"
+      relationship: "Depends on updated SRS for new requirement IDs, roles, and restaurant features"
+    - component: "Integration Architecture"
+      relationship: "Depends on updated SRS for removed/added integration requirements"
+    - component: "Frontend Scope"
+      relationship: "Depends on updated SRS for requirements; depends on Backend Scope for updated API inventory"
+    - component: "Mobile Scope"
+      relationship: "Depends on updated SRS for requirements; depends on Backend Scope for updated API inventory; depends on Integration Architecture for updated auth flow"
+  integration_points:
+    - "SRS updated requirement IDs → all scope documents"
+    - "SRS updated role definitions → Backend RBAC, Frontend/Mobile role-based UI"
+    - "SRS auth model change (Sanctum) → Backend auth section, Integration Architecture, Frontend auth, Mobile auth"
+    - "Backend updated API inventory → Frontend + Mobile API consumption"
+
+contracts:
+  - from_task: "task-update-srs"
+    to_task: "task-update-backend"
+    interface: |
+      Updated SRS with: new restaurant roles, removed POS/payroll requirement IDs, new restaurant feature
+      requirement IDs (FR-STATION-*, FR-SECTION-*, FR-CERT-*, FR-TIP-*), updated auth model (Sanctum),
+      updated glossary
+    format: "Updated Markdown document with traceable requirement IDs"
+
+  - from_task: "task-update-srs"
+    to_task: "task-update-integration"
+    interface: |
+      Updated SRS with: removed Central Auth references, removed POS integration requirements,
+      removed payroll integration requirements, kept NATS/hiring sync requirements
+    format: "Updated Markdown sections with requirement IDs for remaining integrations"
+
+  - from_task: "task-update-srs"
+    to_task: "task-update-frontend"
+    interface: |
+      Updated SRS with: new restaurant features and requirement IDs, updated role definitions,
+      removed POS/payroll features from functional requirements
+    format: "Updated requirement IDs and feature specifications"
+
+  - from_task: "task-update-srs"
+    to_task: "task-update-mobile"
+    interface: |
+      Updated SRS with: new restaurant features, updated auth model, removed POS/payroll references,
+      mobile features retained but marked as future phase
+    format: "Updated requirement IDs and mobile feature specs"
+
+  - from_task: "task-update-backend"
+    to_task: "task-update-frontend"
+    interface: |
+      Updated Backend Scope with: new restaurant-specific API endpoints, updated auth middleware
+      (Sanctum), removed POS/payroll endpoints, new DB tables for stations/sections/certs/tips
+    format: "Updated API inventory table and DB schema"
+
+  - from_task: "task-update-backend"
+    to_task: "task-update-mobile"
+    interface: |
+      Updated Backend Scope with: new API endpoints, Sanctum auth, removed POS/payroll endpoints
+    format: "Updated API inventory table"
+
+  - from_task: "task-update-integration"
+    to_task: "task-update-frontend"
+    interface: |
+      Updated Integration Architecture with: simplified auth (Sanctum self-contained), no POS config pages needed
+    format: "Updated integration landscape and auth section"
+
+  - from_task: "task-update-integration"
+    to_task: "task-update-mobile"
+    interface: |
+      Updated Integration Architecture with: Sanctum token auth (replaces OAuth2 PKCE),
+      no POS or payroll integration to handle
+    format: "Updated auth flow and integration inventory"
+
+tasks:
+  # ===========================================================================
+  # WAVE 1: Update SRS (master reference — all other docs depend on this)
+  # ===========================================================================
+  - id: "task-update-srs"
+    title: "Update SRS — Refocus as Restaurant Shift Scheduling System"
+    description: |
+      Overhaul the master SRS document (docs/srs/scheduling-srs.md) to refocus as a Restaurant Shift
+      Scheduling System. This is the foundation update — all other document updates depend on this.
+
+      **REMOVE — Central Auth:**
+      - Remove "Central Auth" from architecture diagram, tech stack table, assumptions, glossary
+      - Replace every Central Auth reference with "Laravel Sanctum" (built-in auth)
+      - Update NFR-SEC-001, NFR-SEC-002, NFR-SEC-010 to remove Central Auth dependencies
+      - Change auth description to: email/password login, session-based auth, API token auth via Sanctum
+
+      **REMOVE — POS:**
+      - Remove "POS" glossary entry
+      - Remove all POS references from integration requirements (Section 7 / 4.12)
+      - Remove POS from architecture diagram external systems
+      - Remove any POS-related functional requirements
+
+      **REMOVE — Payroll Details:**
+      - Remove Section 4.10 "Payroll Management" (FR-PAY-001 through FR-PAY-003)
+      - Replace with a single sentence: "Payroll integration will be handled via 3rd party API in a future phase."
+      - Remove or simplify FR-REPORT-001 "Payroll Reports" to just "Labor Cost Reports"
+      - Keep all labor cost management features (FR-COST-*) — those are about tracking, not payroll export
+
+      **ADD — Restaurant Identity:**
+      - Update title/description to "Restaurant Shift Scheduling System"
+      - Update Section 1.1 Purpose to reference restaurant operations
+      - Add restaurant context throughout (shifts = restaurant shifts, locations = restaurant locations)
+
+      **ADD — Restaurant Roles:**
+      - Add to user roles / stakeholders: Server, Host, Bartender, Line Cook, Prep Cook, Dishwasher,
+        Busser, Expo, FOH Manager, BOH Manager, Kitchen Manager
+      - Update permission matrix to reflect restaurant role hierarchy
+
+      **ADD — Restaurant Features:**
+      - Station assignments (kitchen stations: grill, sauté, fry, prep, expo, dish)
+      - Section assignments (dining floor sections for servers/hosts)
+      - Side work tasks (opening/closing duties, cleaning, restocking)
+      - Food safety certification tracking (ServSafe, Food Handler, TIPS, allergen training)
+      - Tip pool shift markers (which shifts participate in tip pool, pool type indicators)
+      - Peak hour staffing rules (configurable minimum staff per role during peak windows)
+      - Seasonal hiring support (seasonal employee flags, contract dates, rehire tracking)
+
+      **ADD — Glossary Terms:**
+      - FOH (Front of House), BOH (Back of House), Station, Section, Side Work, Expo,
+        86'd, Covers, Turn Time, Tip Pool, Peak Hours, Pre-Shift Meeting
+
+      **KEEP — Unchanged:**
+      - NATS integration for hiring system sync (unrelated to POS)
+      - All scheduling features (FR-SCHED-*)
+      - All time tracking features (FR-TIME-*)
+      - All break management features (FR-BREAK-*)
+      - All communication features (FR-COMM-*)
+      - All labor cost features (FR-COST-*)
+      - All PTO features (FR-PTO-*)
+      - All task management features (FR-TASK-*)
+      - All document management features (FR-DOC-*)
+      - Mobile features (FR-MOB-*) — kept but noted as future phase
+      - Calendar, FCM, SMS/Email, WebSocket integrations
+    wave: 1
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies: []
+    context_files:
+      - "docs/srs/scheduling-srs.md": "Current SRS document — the file to edit"
+      - "docs/plan/sched-2026-002/plan.yaml": "This plan — detailed instructions for what to add/remove/update"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 400
+    focus_area: "SRS overhaul"
+    verification:
+      - "grep -i 'central auth' returns 0 matches"
+      - "grep -i 'POS' returns 0 matches (except in context of 'position' — verify manually)"
+      - "Section 4.10 Payroll Management is removed; single future-phase sentence exists"
+      - "Title updated to 'Restaurant Shift Scheduling System'"
+      - "Restaurant roles present: Server, Host, Bartender, Line Cook, Prep Cook, Dishwasher, Busser, Expo"
+      - "New features present: station assignments, section assignments, food safety certs, tip pool, peak hours"
+      - "Glossary includes FOH, BOH, Station, Section, Side Work, Expo, Tip Pool"
+      - "Laravel Sanctum referenced as auth mechanism"
+      - "NATS / hiring system sync references preserved"
+      - "All FR-SCHED-*, FR-TIME-*, FR-BREAK-*, FR-COST-* requirement IDs preserved"
+    acceptance_criteria:
+      - "Zero references to Central Auth, POS (as Point of Sale), or detailed payroll export specs"
+      - "Restaurant-specific roles added to stakeholder/role sections"
+      - "At least 7 new restaurant-specific features documented with requirement IDs"
+      - "Glossary updated with restaurant terminology"
+      - "Auth model clearly states Laravel Sanctum"
+      - "Single payroll future-phase note present"
+      - "Document saved to docs/srs/scheduling-srs.md"
+    failure_modes:
+      - scenario: "Missed POS/Central Auth references buried in tables or diagrams"
+        likelihood: medium
+        impact: medium
+        mitigation: "Use grep to search for 'Central Auth', 'POS', 'JWKS', 'JWT issuer', 'payroll export' post-edit"
+      - scenario: "Restaurant features too shallow — just terms without substance"
+        likelihood: low
+        impact: medium
+        mitigation: "Each feature must have a requirement ID, description, and acceptance criteria — not just a mention"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: "standard"
+    security_sensitive: false
+
+  # ===========================================================================
+  # WAVE 2: Backend Scope + Integration Architecture (parallel)
+  # ===========================================================================
+  - id: "task-update-backend"
+    title: "Update Backend Scope — Laravel Sanctum Auth, Restaurant Endpoints, Remove POS/Payroll"
+    description: |
+      Update docs/scope/backend-scope.md to align with the restaurant-focused SRS.
+
+      **REMOVE — Central Auth / JWT/JWKS:**
+      - Remove entire JWT/JWKS validation section (Section ~2 Authentication)
+      - Remove references to Central Auth public key, JWKS endpoint, token issuer validation
+      - Remove JWT middleware code examples
+      - Replace with Laravel Sanctum auth section:
+        - Email/password login endpoint (POST /api/v1/auth/login)
+        - Registration endpoint (POST /api/v1/auth/register)
+        - Logout endpoint (POST /api/v1/auth/logout)
+        - Token refresh (POST /api/v1/auth/refresh)
+        - Sanctum middleware: auth:sanctum
+        - Session-based auth for SPA (frontend), token-based for mobile/API
+
+      **REMOVE — POS:**
+      - Remove POS/ directory from project structure (POSAdapter, ToastAdapter, SquareAdapter)
+      - Remove any POS-related API endpoints
+      - Remove POS-related database tables
+      - Remove POS adapter references from integration layer
+
+      **REMOVE — Payroll:**
+      - Remove Payroll/ directory from project structure (PayrollAdapter, GustoAdapter)
+      - Remove payroll export endpoints
+      - Remove PayrollReportService, PayrollExport from services
+      - Remove payroll-related scheduled jobs/commands
+      - Remove payroll-related database tables
+      - Add single note: "Payroll integration will be handled via 3rd party API in a future phase."
+
+      **ADD — Restaurant Endpoints:**
+      - Station management: CRUD /api/v1/stations (kitchen stations: grill, sauté, fry, prep, expo, dish)
+      - Section management: CRUD /api/v1/sections (dining floor sections with table ranges)
+      - Shift station/section assignment: PATCH /api/v1/shifts/{id}/assign-station, assign-section
+      - Food safety certifications: CRUD /api/v1/certifications, /api/v1/employees/{id}/certifications
+      - Tip pool configuration: CRUD /api/v1/tip-pools, /api/v1/shifts/{id}/tip-pool
+      - Peak hour rules: CRUD /api/v1/peak-hour-rules
+      - Side work tasks: CRUD /api/v1/side-work-templates, /api/v1/shifts/{id}/side-work
+      - Seasonal employee management: PATCH /api/v1/employees/{id}/seasonal-status
+
+      **ADD — Restaurant Database Tables:**
+      - stations (id, location_id, name, type [FOH/BOH], capacity, display_order)
+      - sections (id, location_id, name, table_range_start, table_range_end, max_covers)
+      - certifications (id, name, issuing_body, validity_months)
+      - employee_certifications (id, employee_id, certification_id, issued_date, expiry_date, status)
+      - tip_pools (id, location_id, name, distribution_method, active)
+      - tip_pool_shifts (shift_id, tip_pool_id, participation_type)
+      - peak_hour_rules (id, location_id, day_of_week, start_time, end_time, min_staff_by_role JSON)
+      - side_work_templates (id, location_id, name, shift_type [opening/closing/running], tasks JSON)
+      - shift_side_work (id, shift_id, template_id, employee_id, completed_at)
+
+      **UPDATE — RBAC:**
+      - Update role permissions to use restaurant roles (FOH Manager, BOH Manager, Kitchen Manager, etc.)
+      - Add role-specific permissions: station.assign, section.assign, cert.manage, tip-pool.configure
+      - Update permission matrix table
+    wave: 2
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-srs"
+    context_files:
+      - "docs/scope/backend-scope.md": "Current backend scope — the file to edit"
+      - "docs/srs/scheduling-srs.md": "Updated SRS — source of truth for requirements and roles"
+      - "docs/plan/sched-2026-002/plan.yaml": "This plan — detailed instructions"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 450
+    focus_area: "Backend scope overhaul"
+    verification:
+      - "grep -i 'central auth' returns 0 matches"
+      - "grep -i 'JWKS' returns 0 matches"
+      - "grep -i 'POSAdapter\\|ToastAdapter\\|SquareAdapter' returns 0 matches"
+      - "grep -i 'PayrollAdapter\\|GustoAdapter\\|PayrollExport' returns 0 matches"
+      - "Laravel Sanctum auth section present with login/register/logout endpoints"
+      - "Station management endpoints documented"
+      - "Section management endpoints documented"
+      - "Food safety certification endpoints documented"
+      - "Tip pool endpoints documented"
+      - "New database tables defined: stations, sections, certifications, employee_certifications, tip_pools"
+      - "RBAC updated with restaurant roles"
+    acceptance_criteria:
+      - "Zero references to Central Auth, JWT/JWKS validation, POS adapters, or payroll export"
+      - "Sanctum auth section with at least 4 auth endpoints"
+      - "At least 6 new restaurant-specific endpoint groups documented"
+      - "At least 8 new restaurant-specific database tables defined"
+      - "Updated RBAC permission matrix with restaurant roles"
+      - "Single payroll future-phase note present"
+      - "Document saved to docs/scope/backend-scope.md"
+    failure_modes:
+      - scenario: "New restaurant endpoints miss traceability to SRS requirement IDs"
+        likelihood: medium
+        impact: medium
+        mitigation: "Cross-reference every new endpoint against updated SRS feature list"
+    tech_stack:
+      - "Markdown"
+      - "Laravel"
+      - "Sanctum"
+    test_coverage: null
+    requires_review: true
+    review_depth: "standard"
+    security_sensitive: false
+
+  - id: "task-update-integration"
+    title: "Update Integration Architecture — Remove Central Auth, POS, Payroll Sections"
+    description: |
+      Update docs/scope/integration-architecture.md to remove obsolete integrations and simplify.
+
+      **REMOVE — Section 2 "Central Authentication Integration" entirely:**
+      - Delete the full section (auth flow, JWT validation, JWKS, token refresh, role mapping)
+      - Replace with a brief section: "Authentication (Self-Contained)"
+        - Note that auth is handled by Laravel Sanctum within the scheduling service
+        - No external auth dependency
+        - Session-based for SPA frontend, token-based for mobile/API
+        - No JWKS, no external token issuer
+
+      **REMOVE — Section 4 "POS Integration" entirely:**
+      - Delete the full section (POS adapters, Toast/Square/Clover, sales data sync, menu item mapping)
+      - Do not replace — simply remove
+
+      **REMOVE — Section 6 "Payroll Integration" entirely:**
+      - Delete the full section (payroll adapters, Gusto/ADP, timesheet export, pay period sync)
+      - Replace with 1 paragraph: "Payroll integration is planned for a future phase and will be handled
+        via a 3rd party API. The scheduling system will expose timesheet and labor cost data via its
+        existing API endpoints, which a future payroll integration module can consume."
+
+      **UPDATE — Integration Landscape Diagram:**
+      - Remove Central Auth box from diagram
+      - Remove POS Systems box from diagram
+      - Remove Payroll box from diagram
+      - Keep: Scheduling Service (center), Hiring System (NATS), Calendar (iCal), FCM, SMS/Email, WebSocket
+
+      **UPDATE — Integration Summary Table:**
+      - Remove Central Auth, POS Systems, Payroll rows
+      - Keep: Hiring System, Calendar, FCM, SMS Gateway, Email Service, WebSocket
+
+      **UPDATE — Table of Contents:**
+      - Renumber sections after removals
+      - Remove entries for Central Auth, POS, Payroll sections
+
+      **KEEP — Unchanged:**
+      - Section 3: NATS Messaging — Hiring System Sync (fully preserved)
+      - Section 5: Calendar Integration (iCal)
+      - Section 7: Push Notification Integration (FCM)
+      - Section 8: SMS & Email Integration
+      - Section 9: WebSocket / Real-Time Integration
+      - Section 10: Data Consistency & Reliability Patterns
+      - Section 11: Security Architecture (update to reference Sanctum instead of Central Auth)
+      - Section 12: Error Handling & Monitoring
+      - Section 13: Integration Contract Specifications (remove POS/Payroll contracts, keep the rest)
+    wave: 2
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-srs"
+    context_files:
+      - "docs/scope/integration-architecture.md": "Current integration doc — the file to edit"
+      - "docs/srs/scheduling-srs.md": "Updated SRS — source of truth"
+      - "docs/plan/sched-2026-002/plan.yaml": "This plan — detailed instructions"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 300
+    focus_area: "Integration architecture simplification"
+    verification:
+      - "grep -i 'central auth' returns 0 matches"
+      - "No section titled 'POS Integration' exists"
+      - "No section titled 'Payroll Integration' exists (only a future-phase note paragraph)"
+      - "Section titled 'Central Authentication' replaced with 'Authentication (Self-Contained)'"
+      - "NATS / Hiring System section fully preserved"
+      - "Calendar, FCM, SMS/Email, WebSocket sections preserved"
+      - "Integration landscape diagram has no Central Auth, POS, or Payroll boxes"
+      - "Table of Contents renumbered correctly"
+    acceptance_criteria:
+      - "Zero references to Central Auth as an external dependency"
+      - "POS Integration section completely removed"
+      - "Payroll Integration section replaced with 1-paragraph future note"
+      - "Self-contained auth section references Laravel Sanctum"
+      - "NATS, Calendar, FCM, SMS/Email, WebSocket sections intact"
+      - "Integration landscape diagram updated"
+      - "Document saved to docs/scope/integration-architecture.md"
+    failure_modes:
+      - scenario: "Section renumbering causes broken internal links"
+        likelihood: medium
+        impact: low
+        mitigation: "Update all anchor links in Table of Contents to match new section numbers"
+    tech_stack:
+      - "Markdown"
+    test_coverage: null
+    requires_review: true
+    review_depth: "standard"
+    security_sensitive: false
+
+  # ===========================================================================
+  # WAVE 3: Frontend Scope + Mobile Scope (parallel)
+  # ===========================================================================
+  - id: "task-update-frontend"
+    title: "Update Frontend Scope — Restaurant UX, Built-in Auth, Remove POS/Payroll Pages"
+    description: |
+      Update docs/scope/frontend-scope.md to align with the restaurant-focused system.
+
+      **REMOVE — Central Auth:**
+      - Remove references to "JWT tokens managed by existing dashboard (from Central Auth)"
+      - Replace with built-in auth pages:
+        - /login — email/password login page
+        - /register — new user registration page
+        - /forgot-password — password reset flow
+        - Auth state managed via Sanctum session cookies (SPA mode)
+        - No external OAuth redirect flows
+
+      **REMOVE — POS:**
+      - Remove /settings/integrations POS connection pages
+      - Remove any POS settings UI components
+      - Remove POS data display components (sales overlay, etc.)
+
+      **REMOVE — Payroll:**
+      - Remove /reports/payroll route and page
+      - Remove payroll export flow UI
+      - Remove PayrollReportPage component references
+      - Add note where payroll was: "Payroll reporting will be available in a future phase via 3rd party integration."
+
+      **ADD — Restaurant-Specific UX:**
+      - FOH/BOH Split View: scheduling view with tabs or split pane for front-of-house vs back-of-house
+      - Station View: visual layout of kitchen stations with assigned staff per shift
+      - Section Map: dining floor section map showing server/host section assignments
+      - Food Safety Dashboard: /compliance/certifications page showing cert status, expiry alerts, renewal tracking
+      - Tip Reporting View: /reports/tips page showing tip pool summaries, per-shift tip data
+      - Peak Hour Indicator: visual indicator on schedule grid showing peak hour windows with staffing adequacy
+      - Side Work Checklist: shift detail panel includes side work task checklist
+      - Seasonal Staff Badge: visual badge on employee cards indicating seasonal status
+
+      **ADD — Restaurant Routes:**
+      - /scheduling/stations — station assignment view
+      - /scheduling/sections — section assignment view
+      - /compliance/certifications — food safety cert dashboard
+      - /reports/tips — tip pool reports
+      - /settings/stations — station management
+      - /settings/sections — section management
+      - /settings/peak-hours — peak hour rule configuration
+      - /settings/side-work — side work template management
+      - /settings/tip-pools — tip pool configuration
+
+      **UPDATE — Component Tree:**
+      - Add StationView, SectionMap, CertDashboard, TipReport components
+      - Add FOHBOHToggle, PeakHourIndicator, SeasonalBadge shared components
+      - Update ScheduleGrid to support FOH/BOH filtering
+      - Update ShiftCard to show station/section assignment and side work status
+    wave: 3
+    agent: "gem-implementer"
+    priority: high
+    status: pending
+    dependencies:
+      - "task-update-backend"
+      - "task-update-integration"
+    context_files:
+      - "docs/scope/frontend-scope.md": "Current frontend scope — the file to edit"
+      - "docs/srs/scheduling-srs.md": "Updated SRS — source of truth for requirements"
+      - "docs/scope/backend-scope.md": "Updated backend scope — API endpoints to consume"
+      - "docs/scope/integration-architecture.md": "Updated integration doc — auth model reference"
+      - "docs/plan/sched-2026-002/plan.yaml": "This plan — detailed instructions"
+    estimated_effort: large
+    estimated_files: 1
+    estimated_lines: 400
+    focus_area: "Frontend UX for restaurant scheduling"
+    verification:
+      - "grep -i 'central auth' returns 0 matches"
+      - "No /settings/integrations POS page reference"
+      - "No /reports/payroll route"
+      - "Login/register pages documented as built-in (not external redirect)"
+      - "FOH/BOH split view documented"
+      - "Station view documented"
+      - "Section map documented"
+      - "Food safety certification dashboard documented"
+      - "Tip reporting view documented"
+      - "At least 8 new restaurant-specific routes added"
+    acceptance_criteria:
+      - "Zero references to Central Auth or external OAuth login"
+      - "Built-in login/register/forgot-password pages documented"
+      - "POS settings pages removed"
+      - "Payroll report page removed, replaced with future-phase note"
+      - "At least 5 restaurant-specific views/pages added"
+      - "Route map updated with new restaurant routes"
+      - "Component tree updated with restaurant-specific components"
+      - "Document saved to docs/scope/frontend-scope.md"
+    failure_modes:
+      - scenario: "New restaurant views described without component structure"
+        likelihood: low
+        impact: medium
+        mitigation: "Each new view must include component tree breakdown consistent with existing document style"
+    tech_stack:
+      - "Markdown"
+      - "Next.js"
+      - "React"
+    test_coverage: null
+    requires_review: true
+    review_depth: "standard"
+    security_sensitive: false
+
+  - id: "task-update-mobile"
+    title: "Update Mobile Scope — Future Phase Note, Sanctum Auth, Remove POS/Payroll"
+    description: |
+      Update docs/scope/mobile-scope.md to deprioritize as future phase and align with restaurant focus.
+
+      **ADD — Future Phase Disclaimer (top of document):**
+      - Add prominent note immediately after the title/header:
+        "> **Note:** Mobile implementation is planned for a future phase. This document captures the
+        > target mobile experience for reference. Backend and frontend web implementation are the
+        > current development priorities."
+
+      **REMOVE — Central Auth OAuth2 PKCE Flow:**
+      - Remove /login deep link to Central Auth (WebView/browser)
+      - Remove /login/callback OAuth callback handler
+      - Remove OAuth2 PKCE flow description
+      - Remove "Check stored JWT → Expired? → Attempt silent refresh via Central Auth" auth flow
+      - Remove "Sign In button → Open Central Auth (WebView or system browser)" flow
+      - Replace with Sanctum token auth:
+        - Login screen with email/password fields
+        - POST /api/v1/auth/login → receive Sanctum token
+        - Store token securely (flutter_secure_storage)
+        - Attach token to all API requests (Authorization: Bearer {token})
+        - Token refresh via POST /api/v1/auth/refresh
+
+      **REMOVE — POS References:**
+      - Remove any POS-related screens, settings, or data displays
+      - Remove POS integration mentions from capability descriptions
+
+      **REMOVE — Payroll References:**
+      - Remove any payroll-related screens, reports, or export flows
+      - Add note: "Payroll features will be available in a future phase."
+
+      **KEEP — Restaurant Scheduling Features:**
+      - Keep all schedule viewing features
+      - Keep shift swap and available shift pickup
+      - Keep time clock and kiosk mode
+      - Keep availability/unavailability management
+      - Keep time-off requests
+      - Keep communication features (messaging, newsfeed, announcements)
+      - Keep notification features
+      - Keep offline capability specs
+      - Keep geofencing specs
+      - These are all valuable for the future mobile phase
+    wave: 3
+    agent: "gem-implementer"
+    priority: medium
+    status: pending
+    dependencies:
+      - "task-update-backend"
+      - "task-update-integration"
+    context_files:
+      - "docs/scope/mobile-scope.md": "Current mobile scope — the file to edit"
+      - "docs/srs/scheduling-srs.md": "Updated SRS — source of truth"
+      - "docs/scope/backend-scope.md": "Updated backend scope — API endpoints"
+      - "docs/scope/integration-architecture.md": "Updated integration doc — auth model"
+      - "docs/plan/sched-2026-002/plan.yaml": "This plan — detailed instructions"
+    estimated_effort: medium
+    estimated_files: 1
+    estimated_lines: 200
+    focus_area: "Mobile scope — deprioritize and align"
+    verification:
+      - "Future phase disclaimer present near top of document"
+      - "grep -i 'central auth' returns 0 matches"
+      - "grep -i 'OAuth2 PKCE' returns 0 matches"
+      - "grep -i 'POS' returns 0 matches (except 'position')"
+      - "Sanctum token auth flow documented (login with email/password, token storage)"
+      - "Schedule viewing, shift swap, time clock features preserved"
+      - "Communication features preserved"
+      - "Notification features preserved"
+      - "Offline and geofencing specs preserved"
+    acceptance_criteria:
+      - "Future-phase disclaimer visible at top of document"
+      - "Zero references to Central Auth, OAuth2 PKCE, or POS"
+      - "Sanctum token-based auth flow replaces OAuth2 PKCE"
+      - "All restaurant scheduling mobile features preserved"
+      - "Payroll references removed with future-phase note"
+      - "Document saved to docs/scope/mobile-scope.md"
+    failure_modes:
+      - scenario: "Over-removal — accidentally deleting valuable mobile scheduling specs"
+        likelihood: low
+        impact: high
+        mitigation: "Only remove POS, Central Auth, and payroll references. Do not touch scheduling, time tracking, communication, or notification sections."
+    tech_stack:
+      - "Markdown"
+      - "Flutter"
+    test_coverage: null
+    requires_review: false
+    review_depth: "lightweight"
+    security_sensitive: false

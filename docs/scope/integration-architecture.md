@@ -1,56 +1,63 @@
 # Integration Architecture Document
-# Employee Scheduling System
+# Restaurant Employee Scheduling System
 
-**Version:** 1.0  
+**Version:** 3.0  
 **Date:** March 23, 2026  
 **SRS Reference:** docs/srs/scheduling-srs.md  
 **Backend Scope Reference:** docs/scope/backend-scope.md  
-**Plan ID:** sched-2026-001  
+**Plan ID:** sched-2026-004  
 
 ---
 
 ## Table of Contents
 
 1. [Integration Landscape](#1-integration-landscape)
-2. [Central Authentication Integration](#2-central-authentication-integration)
+2. [Authentication (via pizzasys — Central Auth Service)](#2-authentication-via-pizzasys--central-auth-service)
 3. [NATS Messaging — Hiring System Sync](#3-nats-messaging--hiring-system-sync)
-4. [POS Integration](#4-pos-integration)
-5. [Calendar Integration (iCal)](#5-calendar-integration-ical)
-6. [Payroll Integration](#6-payroll-integration)
-7. [Push Notification Integration (FCM)](#7-push-notification-integration-fcm)
-8. [SMS & Email Integration](#8-sms--email-integration)
-9. [WebSocket / Real-Time Integration](#9-websocket--real-time-integration)
-10. [Data Consistency & Reliability Patterns](#10-data-consistency--reliability-patterns)
-11. [Security Architecture](#11-security-architecture)
-12. [Error Handling & Monitoring](#12-error-handling--monitoring)
-13. [Integration Contract Specifications](#13-integration-contract-specifications)
+4. [Calendar Integration (iCal)](#4-calendar-integration-ical)
+5. [Payroll Integration (Future Phase)](#5-payroll-integration-future-phase)
+6. [Push Notification Integration (FCM)](#6-push-notification-integration-fcm)
+7. [SMS & Email Integration](#7-sms--email-integration)
+8. [WebSocket / Real-Time Integration](#8-websocket--real-time-integration)
+9. [Data Consistency & Reliability Patterns](#9-data-consistency--reliability-patterns)
+10. [Security Architecture](#10-security-architecture)
+11. [Error Handling & Monitoring](#11-error-handling--monitoring)
+12. [Integration Contract Specifications](#12-integration-contract-specifications)
 
 ---
 
 ## 1. Integration Landscape
 
+This document describes the integration architecture for a **restaurant employee scheduling system**. The system manages shift scheduling, time tracking, availability, and team communication for restaurant operations including front-of-house, back-of-house, and management staff across single or multi-location restaurant groups.
+
 ### 1.1 System Context Diagram
 
 ```
-                    ┌──────────────────┐
-                    │   Central Auth   │
-                    │   (JWT/JWKS)     │
-                    └────────┬─────────┘
-                             │ JWT Validation
-                             ▼
-┌──────────────┐    ┌──────────────────┐    ┌──────────────────┐
-│   Hiring     ├───►│   SCHEDULING     │◄───┤   Frontend       │
-│   System     │NATS│   MICROSERVICE   │REST│   (Next.js)      │
-└──────────────┘    └──┬─────┬─────┬───┘    └──────────────────┘
-                       │     │     │
-              ┌────────┘     │     └────────┐
-              ▼              ▼              ▼
-    ┌──────────────┐ ┌────────────┐ ┌────────────────┐
-    │  POS Systems │ │ Payroll    │ │ Calendar       │
-    │  (Toast,     │ │ (Gusto,    │ │ (Google, Apple,│
-    │   Square)    │ │  Toast)    │ │  Outlook)      │
-    └──────────────┘ └────────────┘ └────────────────┘
-
+                              ┌──────────────────────────┐
+                              │       pizzasys            │
+                              │   (Central Auth Service)  │
+                              │   - User management       │
+                              │   - Token issuance        │
+                              │   - Token verification    │
+                              │   - RBAC management       │
+                              └───┬──────────────┬────────┘
+                     Token Verify │              │ Login API
+                     (service-to- │              │ (direct from
+                      service)    │              │  clients)
+                                  │              │
+┌──────────────┐    ┌─────────────┴──────────┐   │  ┌──────────────────┐
+│   Hiring     ├───►│    SCHEDULING SYSTEM   │   │  │   Frontend       │
+│   System     │NATS│  (Laravel Microservice)│   └──┤   (Next.js)      │
+└──────────────┘    └──┬──────────┬──────────┘      └──────────────────┘
+                       │          │       ▲  ▲                │
+              ┌────────┘          └───┐   │  │                │
+              ▼                       ▼   │  │                │
+    ┌──────────────────┐  ┌────────────┐  │  │               │
+    │ Calendar         │  │ Mobile App │──┘  │               │
+    │ (Google, Apple,  │  │ (Flutter)  │     │  Login via    │
+    │  Outlook)        │  └────────────┘     │  pizzasys     │
+    └──────────────────┘                     │
+                                             │
          ┌───────────────────────────────────┐
          │        Notification Services       │
          │  ┌─────┐  ┌───────┐  ┌──────┐    │
@@ -64,84 +71,151 @@
 
 | Integration | Protocol | Direction | Auth Method | Criticality |
 |-------------|----------|-----------|-------------|-------------|
-| Central Auth | HTTPS (JWKS) | Consume | N/A (public keys) | Critical |
+| pizzasys (Auth Service) | REST (HTTPS) | Bidirectional | ServiceClient token | Critical |
 | Hiring System | NATS JetStream | Consume | mTLS / NKey | Critical |
-| Frontend / Mobile | REST + WebSocket | Bidirectional | JWT Bearer | Critical |
-| POS Systems | REST Polling / Webhook | Consume | OAuth2 / API Key | Medium |
+| Frontend (Next.js) | REST + WebSocket | Bidirectional | Bearer token (issued by pizzasys) | Critical |
+| Mobile (Flutter) | REST + WebSocket | Bidirectional | Bearer token (issued by pizzasys) | Critical |
 | Calendar | iCal Feed (HTTP) | Expose | Token-in-URL | Low |
-| Payroll | REST / File Export | Produce | OAuth2 / API Key | Medium |
 | FCM | HTTPS | Produce | Service Account | High |
 | SMS (Twilio) | HTTPS | Produce | Account SID + Token | Medium |
 | Email (SES/SendGrid) | HTTPS/SMTP | Produce | API Key | Medium |
-| WebSocket | WSS (Pusher protocol) | Produce | JWT (initial auth) | High |
+| WebSocket | WSS (Reverb/Pusher protocol) | Produce | Bearer token (initial auth) | High |
+| Payroll (Future) | REST | Produce | TBD | Future Phase |
 
 ---
 
-## 2. Central Authentication Integration
+## 2. Authentication (via pizzasys — Central Auth Service)
 
-### 2.1 Architecture
+The scheduling system delegates all authentication to **pizzasys** (RnD-Experts-Team/pizzasys), the central auth service. The scheduling service is a **consumer service** following the sensors-app integration pattern — it does NOT manage users, passwords, or tokens directly.
 
-The Scheduling Service delegates ALL authentication to the Central Auth Service. It never stores passwords, issues tokens, or manages login flows.
+### 2.1 Architecture Overview
 
-```
-User → Central Auth → JWT issued → Request to Scheduling API
-                                      ↓
-                                AuthenticateJWT Middleware
-                                      ↓
-                              Validate signature via JWKS
-                                      ↓
-                              Extract claims (user, org, roles)
-                                      ↓
-                              Resolve local employee record
-```
+- **pizzasys** is the central auth service built with Laravel Sanctum + Spatie Permission
+- It manages: users, roles, permissions, Sanctum tokens, OTP-based password reset, service clients
+- The scheduling service validates every API request by calling pizzasys for token introspection
+- Clients (frontend, mobile) authenticate directly with pizzasys to obtain Bearer tokens
 
-### 2.2 JWKS Integration
+### 2.2 Login Flow (Frontend + Mobile → pizzasys)
+
+Clients call pizzasys directly — the scheduling service is NOT involved in the login process.
 
 ```
-Central Auth JWKS Endpoint: https://auth.example.com/.well-known/jwks.json
-
-Cache Strategy:
-- Cache JWKS keys in Redis for 1 hour
-- On validation failure with cached key → refetch JWKS and retry
-- Fallback: if JWKS endpoint unavailable, use cached keys for up to 24 hours
-- Alert if JWKS endpoint down > 5 minutes
+Frontend / Mobile App
+  │
+  ├── POST pizzasys /api/v1/auth/login
+  │   Body: {
+  │     email: "user@example.com",
+  │     password: "...",
+  │     client_type: "web" | "mobile",
+  │     device: { device_id, platform, model, os_version, app_version },  // mobile only
+  │     fcm_token: "..."  // required for mobile
+  │   }
+  │
+  ├── Response (200 OK):
+  │   {
+  │     user: { id, name, email, roles, permissions, stores },
+  │     token: "Bearer token (Sanctum personal access token)",
+  │     token_type: "Bearer"
+  │   }
+  │
+  └── Client stores token → includes as Authorization: Bearer {token} on all scheduling API calls
 ```
 
-### 2.3 Token Refresh Flow
+### 2.3 Token Validation (Scheduling Backend — AuthTokenStoreScopeMiddleware)
+
+Every API request to the scheduling service is validated by `AuthTokenStoreScopeMiddleware`:
 
 ```
-1. Frontend/Mobile stores access token + refresh token
-2. Access token expires (short-lived: 15-60 min)
-3. Client sends refresh token to Central Auth → new access token
-4. Client uses new access token against Scheduling API
-5. Scheduling API only validates access tokens (never handles refresh)
+Client Request (with Bearer token)
+  │
+  ▼
+┌─────────────────────────────────────────┐
+│  AuthTokenStoreScopeMiddleware           │
+│  (alias: auth.token.store)              │
+├─────────────────────────────────────────┤
+│  1. Extract Bearer token from header     │
+│  2. Check Redis cache (30s TTL)          │
+│     ├── Cache HIT → use cached result    │
+│     └── Cache MISS ↓                     │
+│  3. Call pizzasys POST /api/v1/auth/     │
+│     token-verify                         │
+│     - Auth: Bearer {service_call_token}  │
+│     - Body: {                            │
+│         service: "scheduling-service",   │
+│         token: "{user_bearer_token}",    │
+│         method: "GET|POST|...",          │
+│         path: "/api/v1/schedules",       │
+│         route_name: "schedules.index",   │
+│         store_context: {                 │
+│           path: {}, query: {}, body: {}  │
+│         }                                │
+│       }                                  │
+│  4. pizzasys returns:                    │
+│     {                                    │
+│       active: true/false,                │
+│       roles: ["Manager", ...],           │
+│       permissions: ["scheduling.view"],  │
+│       user: { id, name, email },         │
+│       ext: { authorized: true/false }    │
+│     }                                    │
+│  5. Cache result in Redis (30s TTL)      │
+│  6. Enforce: active=true AND             │
+│     ext.authorized=true                  │
+│  7. Inject user_id, roles, permissions   │
+│     into request attributes              │
+├─────────────────────────────────────────┤
+│  401 if token invalid/expired            │
+│  403 if not authorized for this route    │
+└────────────────┬────────────────────────┘
+                 │
+                 ▼
+         Controller handles request
 ```
 
 ### 2.4 Service-to-Service Authentication
 
-For internal service calls (e.g., NATS, health checks):
+The scheduling service authenticates with pizzasys using a **ServiceClient** identity:
+
+| Aspect | Detail |
+|--------|--------|
+| **Registration** | Scheduling is registered as a ServiceClient in pizzasys (`scheduling-service`) |
+| **Token Format** | `base64(random_bytes(48))` — stored as SHA-256 hash in pizzasys |
+| **Config** | Plaintext token stored in scheduling's `.env` as `AUTH_SERVER_CALL_TOKEN` |
+| **Auth Header** | `Authorization: Bearer {service_call_token}` on all `/token-verify` calls |
+| **Validation** | pizzasys `ServiceCallerAuthenticator` checks: token hash match, service name, is_active, expiry |
+| **Rotation** | Rotate via pizzasys admin API → update scheduling's environment variable |
+
+### 2.5 Role-Based Access Control
+
+| Aspect | Detail |
+|--------|--------|
+| **Management** | Roles and permissions are created and assigned in pizzasys (Spatie Laravel Permission) |
+| **Store Scoping** | Multi-tenant: roles scoped to stores via `UserRoleStore` pivot in pizzasys |
+| **Delivery** | Role/permission arrays returned in the token-verify response |
+| **Enforcement** | Scheduling enforces authorization locally via Laravel policies, gates, and middleware |
+| **Super Roles** | `super-admin` role bypasses all authorization checks (configured in pizzasys `config/authz.php`) |
+| **No Local Spatie** | Scheduling does NOT install Spatie Permission — it uses role/permission data from pizzasys |
+
+### 2.6 Password Reset & Account Recovery
+
+Handled entirely by pizzasys — the scheduling service has no involvement:
 
 ```
-- NATS: mTLS certificates or NKey authentication
-- Internal APIs: Service-specific JWT with limited scope
-- Health endpoints: No auth required (network isolation)
+1. User clicks "Forgot Password" (on frontend or mobile)
+2. POST pizzasys /api/v1/auth/forgot-password { email }
+3. pizzasys sends OTP via email (OtpMail)
+4. User enters OTP → POST pizzasys /api/v1/auth/reset-otp-verify { email, otp }
+5. On verification → POST pizzasys /api/v1/auth/reset-password { email, otp, password, password_confirmation }
+6. User logs in with new password via POST pizzasys /api/v1/auth/login
 ```
 
-### 2.5 Auto-Provisioning
+### 2.7 Correlation ID Propagation
 
-When a JWT-authenticated user accesses the Scheduling Service for the first time and no local employee record exists:
-
-```
-1. Extract claims from JWT: sub, name, email, org_id
-2. Create Employee with:
-   - external_auth_id = sub
-   - org_id = org_id claim
-   - role = default (employee) unless specified in claims
-   - status = active
-3. If org not found → create Organization skeleton
-4. Log auto-provisioning event
-5. Employee can optionally be enriched by NATS employee sync later
-```
+All requests between scheduling and pizzasys include a `X-Correlation-Id` header for distributed tracing:
+- Generated by the originating client or gateway
+- Propagated through AuthTokenStoreScopeMiddleware to pizzasys
+- Returned in response headers for end-to-end request tracing
+- pizzasys `CorrelationIdMiddleware` ensures the header is always present
 
 ---
 
@@ -398,73 +472,9 @@ Admin tools:
 
 ---
 
-## 4. POS Integration
+## 4. Calendar Integration (iCal)
 
-### 4.1 Adapter Pattern
-
-```
-┌─────────────────┐
-│  POSAdapter      │ ◄── Interface / Contract
-│  (interface)     │
-├─────────────────┤
-│ + syncSales()   │
-│ + getRevenue()  │
-│ + validateConn()│
-└────────┬────────┘
-         │
-    ┌────┼────────────┐
-    ▼    ▼            ▼
-┌───────┐ ┌────────┐ ┌──────────┐
-│ Toast │ │ Square │ │ Clover   │
-│Adapter│ │Adapter │ │Adapter   │
-└───────┘ └────────┘ └──────────┘
-```
-
-### 4.2 Data Flow
-
-```
-1. Scheduled job runs every 4 hours (configurable per location)
-2. POSAdapter → fetch sales data from POS API for time window
-3. Map POS revenue to location + time period
-4. Upsert revenue records in scheduling DB
-5. Recalculate labor-to-revenue ratio
-6. Trigger LaborCostUpdated event if significant change
-```
-
-### 4.3 POS Connection Config
-
-```json
-{
-  "provider": "toast",
-  "credentials": {
-    "client_id": "encrypted",
-    "client_secret": "encrypted",
-    "restaurant_guid": "abc123"
-  },
-  "sync_settings": {
-    "enabled": true,
-    "interval_hours": 4,
-    "sync_history_days": 30,
-    "revenue_mapping": "net_sales"
-  }
-}
-```
-
-Credentials stored encrypted (AES-256-GCM) in `integration_configs` table.
-
-### 4.4 Supported POS Systems
-
-| Provider | Auth | Data Available | SRS Ref |
-|----------|------|----------------|---------|
-| Toast | OAuth2 | Sales, items, labor | FR-INT-004 |
-| Square | OAuth2 | Sales, items | FR-INT-004 |
-| Clover | OAuth2 | Sales, items | FR-INT-004 |
-
----
-
-## 5. Calendar Integration (iCal)
-
-### 5.1 iCal Feed Architecture
+### 4.1 iCal Feed Architecture
 
 ```
 Employee → Settings → Generate iCal Feed URL
@@ -476,7 +486,7 @@ Employee → Settings → Generate iCal Feed URL
   Calendar client (Google/Apple/Outlook) polls every 1-24 hours
 ```
 
-### 5.2 iCal Token
+### 4.2 iCal Token
 
 ```sql
 -- Token per employee, stored in employees table or separate tokens table
@@ -485,10 +495,10 @@ ALTER TABLE employees ADD COLUMN ical_token VARCHAR(64) UNIQUE;
 
 - Token: 64-character random hex string (cryptographically secure)
 - Regeneration: old token immediately revoked, new token issued
-- No JWT required — token acts as bearer for this specific endpoint
+- No pizzasys Bearer token required — the iCal token acts as a standalone bearer for this specific endpoint
 - Rate limited: 10 requests per 5 minutes per token
 
-### 5.3 iCal Feed Content (RFC 5545)
+### 4.3 iCal Feed Content (RFC 5545)
 
 ```
 BEGIN:VCALENDAR
@@ -513,7 +523,7 @@ END:VEVENT
 END:VCALENDAR
 ```
 
-### 5.4 Security Considerations
+### 4.4 Security Considerations
 
 - Token-based access (no auth headers — required by calendar clients)
 - Tokens long and random (256-bit entropy minimum)
@@ -524,86 +534,15 @@ END:VCALENDAR
 
 ---
 
-## 6. Payroll Integration
+## 5. Payroll Integration (Future Phase)
 
-### 6.1 Export Architecture
-
-```
-Manager → Export Timesheets → Select Pay Period + Format
-                               ↓
-                        ExportTimesheets Job
-                               ↓
-                    ┌──────────┴──────────┐
-                    ▼                     ▼
-             CSV/PDF Export       API Provider Sync
-             (stored in S3)      (Gusto, Toast Payroll)
-                    ↓                     ↓
-             Download via         Confirmation response
-             signed URL           with sync status
-```
-
-### 6.2 Export Data Schema
-
-| Field | Type | Description |
-|-------|------|-------------|
-| employee_id | UUID | Internal employee ID |
-| employee_name | String | Full name |
-| external_id | String | Payroll provider ID |
-| pay_period_start | Date | Period start |
-| pay_period_end | Date | Period end |
-| regular_hours | Decimal | Regular worked hours |
-| overtime_hours | Decimal | OT hours (per rule) |
-| double_overtime_hours | Decimal | Double OT if applicable |
-| break_hours | Decimal | Unpaid break time |
-| pto_hours | Decimal | PTO hours used |
-| holiday_hours | Decimal | Holiday hours |
-| total_hours | Decimal | Grand total |
-| regular_pay | Decimal | Regular hours × rate |
-| overtime_pay | Decimal | OT hours × 1.5× rate |
-| holiday_pay | Decimal | Holiday premium pay |
-| total_pay | Decimal | Gross pay |
-| tips | Decimal | Reported tips (if POS integrated) |
-| location | String | Primary work location |
-| position | String | Primary position |
-
-### 6.3 Provider Sync Protocol
-
-#### Gusto Integration
-
-```
-1. Admin connects via OAuth2 (Gusto Partner API)
-2. Map employees: scheduling employee ↔ Gusto employee
-3. On export: POST /v1/companies/{id}/payrolls with timesheet data
-4. Response: payroll confirmation + discrepancy warnings
-5. Admin reviews and confirms
-```
-
-#### Toast Payroll Integration
-
-```
-1. Same OAuth2 connection as POS integration
-2. Employee mapping via Toast employee GUID
-3. Export via Toast Payroll API endpoints
-4. Two-way sync: import pay rates from Toast
-```
-
-### 6.4 Pay Period Configuration
-
-```json
-{
-  "frequency": "biweekly",       // weekly, biweekly, semimonthly, monthly
-  "start_day": "monday",         // For weekly/biweekly
-  "start_dates": [1, 16],        // For semimonthly
-  "overtime_period": "weekly",   // weekly, daily, per_pay_period
-  "week_start": "sunday"         // For overtime calculations
-}
-```
+Payroll processing will be handled via integration with a third-party payroll provider through their REST API in a future development phase. The scheduling system will expose approved timesheet data through standard API endpoints (`GET /api/v1/timesheets?status=approved`) that the payroll integration layer can consume. Detailed payroll integration specifications will be developed when this phase is prioritized.
 
 ---
 
-## 7. Push Notification Integration (FCM)
+## 6. Push Notification Integration (FCM)
 
-### 7.1 Architecture
+### 6.1 Architecture
 
 ```
 Domain Event → NotificationDispatcher → PushChannel
@@ -616,7 +555,7 @@ Domain Event → NotificationDispatcher → PushChannel
                         iOS (APNs)              Android (FCM)
 ```
 
-### 7.2 Device Registration
+### 6.2 Device Registration
 
 ```
 Mobile App → POST /api/v1/devices
@@ -640,7 +579,7 @@ CREATE TABLE device_tokens (
 );
 ```
 
-### 7.3 Message Payload Format
+### 6.3 Message Payload Format
 
 ```json
 {
@@ -675,7 +614,7 @@ CREATE TABLE device_tokens (
 }
 ```
 
-### 7.4 Token Lifecycle Management
+### 6.4 Token Lifecycle Management
 
 - On `NotRegistered` error → mark token as inactive, remove from future sends
 - On `MismatchSenderId` → delete token
@@ -684,9 +623,9 @@ CREATE TABLE device_tokens (
 
 ---
 
-## 8. SMS & Email Integration
+## 7. SMS & Email Integration
 
-### 8.1 SMS (Twilio/Vonage)
+### 7.1 SMS (Twilio/Vonage)
 
 ```
 Use Case: Critical notifications when push fails, shift reminders
@@ -703,7 +642,7 @@ Delivery:
   Cost tracking: log each SMS with cost estimate
 ```
 
-### 8.2 Email (SES/SendGrid)
+### 7.2 Email (SES/SendGrid)
 
 ```
 Use Case: Shift summaries, weekly schedule, timesheet approvals
@@ -726,9 +665,9 @@ All emails use responsive HTML templates stored in:
 
 ---
 
-## 9. WebSocket / Real-Time Integration
+## 8. WebSocket / Real-Time Integration
 
-### 9.1 Architecture
+### 8.1 Architecture
 
 ```
 Laravel Backend ── Redis ──► Laravel Reverb / Pusher
@@ -741,7 +680,7 @@ Laravel Backend ── Redis ──► Laravel Reverb / Pusher
                      (Laravel Echo)    (pusher_client)
 ```
 
-### 9.2 Channel Definitions
+### 8.2 Channel Definitions
 
 | Channel | Type | Who Subscribes | Events |
 |---------|------|---------------|--------|
@@ -751,7 +690,7 @@ Laravel Backend ── Redis ──► Laravel Reverb / Pusher
 | `private-conversation.{conversationId}` | Private | Conversation members | new messages, typing indicators |
 | `presence-shift.{shiftId}` | Presence | Clocked-in employees | real-time attendance |
 
-### 9.3 Event Payloads
+### 8.3 Event Payloads
 
 #### ScheduleUpdated
 
@@ -806,33 +745,32 @@ Laravel Backend ── Redis ──► Laravel Reverb / Pusher
 }
 ```
 
-### 9.4 Authorization
+### 8.4 Authorization
 
 ```
-WebSocket connection → Authorization: Bearer {JWT}
+WebSocket connection → Authenticated via Bearer token (issued by pizzasys)
 Channel subscription → Backend validates:
-  1. JWT valid
+  1. Bearer token valid (verified via AuthTokenStoreScopeMiddleware)
   2. User belongs to channel (org, location, conversation membership)
   3. Return auth signature for channel
 ```
 
 ---
 
-## 10. Data Consistency & Reliability Patterns
+## 9. Data Consistency & Reliability Patterns
 
-### 10.1 Eventual Consistency Model
+### 9.1 Eventual Consistency Model
 
 The scheduling system follows an **eventually consistent** model for cross-service data:
 
 ```
 Hiring System → (NATS event, ~100ms-5s latency) → Scheduling System
-POS System → (Polling, 4-hour interval) → Scheduling System
 ```
 
 **Guarantee**: All NATS events processed within 30 seconds under normal conditions.  
 **SLA**: No event lost (JetStream durable consumer with DLQ).
 
-### 10.2 Saga Pattern (Shift Swap)
+### 9.2 Saga Pattern (Shift Swap)
 
 ```
 ShiftSwapSaga:
@@ -845,7 +783,7 @@ ShiftSwapSaga:
   Step 5: Notify both employees + recalculate labor
 ```
 
-### 10.3 Outbox Pattern (For Future NATS Publishing)
+### 9.3 Outbox Pattern (For Future NATS Publishing)
 
 If the scheduling system needs to publish events:
 
@@ -862,22 +800,20 @@ Background Job:
 This ensures: DB change and event are atomically committed.
 ```
 
-### 10.4 Retry & Circuit Breaker
+### 9.4 Retry & Circuit Breaker
 
 | Integration | Retry Policy | Circuit Breaker |
-|-------------|-------------|-----------------|
-| Central Auth JWKS | 3x, 1s backoff | Open after 5 failures, half-open after 30s |
+|-------------|-------------|------------------|
 | NATS | Built-in (max_deliver: 4) | Reconnect with backoff |
-| POS API | 3x, exponential backoff (1s, 2s, 4s) | Open after 10 failures, 5min half-open |
 | FCM | 3x, 1s backoff | Open after 20 failures, 1min half-open |
 | Twilio | 2x, 2s backoff | Open after 5 failures, 2min half-open |
 | SES | 3x, 1s backoff | Open after 10 failures, 2min half-open |
 
 ---
 
-## 11. Security Architecture
+## 10. Security Architecture
 
-### 11.1 Encryption
+### 10.1 Encryption
 
 | Data State | Method |
 |-----------|--------|
@@ -887,7 +823,7 @@ This ensures: DB change and event are atomically committed.
 | Secrets | AES-256-GCM (integration credentials) |
 | Tokens | Argon2id hash (PINs), SHA-256 (iCal tokens at rest) |
 
-### 11.2 Network Security
+### 10.2 Network Security
 
 ```
 Internet
@@ -900,17 +836,17 @@ Internet
   │     │     └── CORS enforcement
   │     │
   │     └── WebSocket Gateway
-  │           └── JWT auth on connect
+  │           └── Bearer token auth on connect
   │
   └── Private Network (VPC)
-        ├── Scheduling Service (Laravel)
+        ├── Scheduling Service (Laravel Microservice)
         ├── PostgreSQL (private subnet)
         ├── Redis (private subnet)
         ├── NATS (private subnet, mTLS)
         └── S3 (VPC endpoint)
 ```
 
-### 11.3 Audit Logging
+### 10.3 Audit Logging
 
 All sensitive operations logged to `audit_logs` table:
 
@@ -933,7 +869,7 @@ CREATE TABLE audit_logs (
 );
 ```
 
-### 11.4 Data Isolation
+### 10.4 Data Isolation
 
 - **Multi-tenant**: All tables include `org_id`
 - **Global scope**: Laravel global scope automatically applies `WHERE org_id = ?`
@@ -943,9 +879,9 @@ CREATE TABLE audit_logs (
 
 ---
 
-## 12. Error Handling & Monitoring
+## 11. Error Handling & Monitoring
 
-### 12.1 Integration Health Checks
+### 11.1 Integration Health Checks
 
 ```
 GET /api/v1/health
@@ -955,14 +891,13 @@ GET /api/v1/health
     "database": "ok",
     "redis": "ok",
     "nats": "ok",
-    "s3": "ok",
-    "central_auth": "ok"
+    "s3": "ok"
   },
   "timestamp": "2026-03-23T10:00:00Z"
 }
 ```
 
-### 12.2 Alerting Thresholds
+### 11.2 Alerting Thresholds
 
 | Metric | Warning | Critical |
 |--------|---------|----------|
@@ -970,12 +905,14 @@ GET /api/v1/health
 | DLQ messages | > 0 | > 10 |
 | FCM delivery failure rate | > 5% | > 15% |
 | API error rate (5xx) | > 1% | > 5% |
-| JWT validation failure rate | > 5% | > 20% |
+| Auth failure rate | > 5% | > 20% |
 | DB connection pool usage | > 70% | > 90% |
 | Queue job failure rate | > 2% | > 10% |
 | API latency (p95) | > 500ms | > 2s |
+| Certification check failures | > 0 expiring in 7 days | > 0 expired |
+| Peak coverage validation | < 90% staffed | < 75% staffed |
 
-### 12.3 Structured Logging
+### 11.3 Structured Logging
 
 ```json
 {
@@ -996,22 +933,9 @@ All integrations log: request/response times, success/failure status, retry coun
 
 ---
 
-## 13. Integration Contract Specifications
+## 12. Integration Contract Specifications
 
-### 13.1 Central Auth Contract
-
-**Provider**: Central Auth Service  
-**Consumer**: Scheduling Service
-
-| Contract | Specification |
-|----------|--------------|
-| JWKS endpoint | Must return RS256 public keys in JWKS format |
-| JWT issuer | Must match configured ISS claim |
-| JWT claims | Must include: sub, org_id, roles[], email |
-| Key rotation | 24-hour overlap for old key validity |
-| Uptime SLA | 99.9% for JWKS endpoint |
-
-### 13.2 Hiring System Contract
+### 12.1 Hiring System Contract
 
 **Provider**: Hiring System (NATS Publisher)  
 **Consumer**: Scheduling Service (NATS Subscriber)
@@ -1025,7 +949,7 @@ All integrations log: request/response times, success/failure status, retry coun
 | Required fields | event_id, event_type, version, timestamp, org_id, payload |
 | Unique identifiers | event_id globally unique, hiring_employee_id stable per employee |
 
-### 13.3 Frontend Contract
+### 12.2 Frontend Contract
 
 **Provider**: Scheduling Service  
 **Consumer**: Next.js Frontend, Flutter Mobile
@@ -1037,12 +961,12 @@ All integrations log: request/response times, success/failure status, retry coun
 | Error format | `{ "message": "...", "errors": { "field": ["..."] } }` |
 | Date format | ISO 8601 (UTC in responses) |
 | ID format | UUID v4 |
-| Auth | Bearer JWT in Authorization header |
-| WebSocket | Pusher protocol (private/presence channels) |
+| Auth (SPA) | Bearer token issued by pizzasys; validated via AuthTokenStoreScopeMiddleware |
+| Auth (Mobile) | Bearer token issued by pizzasys via `Authorization: Bearer {token}` |
+| WebSocket | Pusher protocol (private/presence channels), Bearer token auth |
 | Versioning | URL path: /api/v1/, /api/v2/ |
 | Rate limit headers | X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset |
 
 ---
 
 *End of Integration Architecture Document*  
-*Version 1.0 — March 23, 2026*

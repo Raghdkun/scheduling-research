@@ -1,5 +1,5 @@
 # Software Requirements Specification (SRS)
-# Employee Scheduling & Workforce Management System
+# Restaurant Shift Scheduling System
 
 **Version:** 1.0  
 **Date:** March 23, 2026  
@@ -23,11 +23,13 @@
    - 4.7 PTO & Leave Management
    - 4.8 Task Management
    - 4.9 Employee Document Management
-   - 4.10 Payroll Management
+   - 4.10 Payroll Integration (Future Phase)
    - 4.11 Mobile Application
    - 4.12 Integrations
    - 4.13 Labor Compliance
    - 4.14 Advanced / AI Features (Competitor-Inspired)
+   - 4.15 Restaurant Operations
+   - 4.16 Excel-Derived Operational Features
 5. [Non-Functional Requirements](#5-non-functional-requirements)
 6. [Data Model Overview](#6-data-model-overview)
 7. [Integration Requirements](#7-integration-requirements)
@@ -42,7 +44,7 @@
 
 ### 1.1 Purpose
 
-This Software Requirements Specification (SRS) defines the complete functional and non-functional requirements for an Employee Scheduling & Workforce Management System. The system is inspired by leading platforms including Sling (getsling.com), Deputy, and When I Work, and aims to provide a comprehensive workforce management solution.
+This Software Requirements Specification (SRS) defines the complete functional and non-functional requirements for a Restaurant Shift Scheduling System, purpose-built for restaurant operations including front-of-house (FOH) and back-of-house (BOH) workforce management. The system is inspired by leading platforms including 7shifts, HotSchedules/Fourth, Homebase, and Restaurant365, and aims to provide a comprehensive restaurant workforce management solution.
 
 This document serves as the **single source of truth** for all development teams (backend, frontend, mobile) and will be referenced by all scope documents.
 
@@ -55,15 +57,15 @@ The system encompasses:
 - **Employee Break Management** — Break scheduling, automation, compliance tracking
 - **Team Communication** — Private/group messaging, newsfeed, announcements
 - **Labor Cost Management** — Wage tracking, budgeting, overtime, labor vs. revenue analysis
-- **Reporting & Analytics** — Payroll, labor, sales, attendance reports
+- **Reporting & Analytics** — Labor cost, attendance, and operational reports
 - **PTO & Leave Management** — Time-off requests, PTO balances, leave type management
 - **Task Management** — Shift task assignment, checklists, templates
 - **Employee Document Management** — Document storage, expiration tracking, permissions
-- **Payroll Integration** — Timesheet export, payroll system sync
+- **Restaurant Operations** — Station & section management, side work, food safety certifications, peak hour staffing, tip pool tracking, split shifts, training shifts, seasonal staffing
 - **Labor Compliance** — Break law, overtime, certification tracking, fair workweek
 
 The system is designed as a **microservice** that integrates into an existing ecosystem:
-- Communicates with a **Central Auth System** for authentication/authorization
+- Delegates authentication to **pizzasys** (central auth service) — the scheduling service validates Bearer tokens via AuthTokenStoreScopeMiddleware following the sensors-app consumer pattern
 - Syncs employee data from a **Hiring System** via **NATS messaging**
 - Exposes a **RESTful API** consumed by a Next.js frontend and Flutter mobile app
 
@@ -79,23 +81,38 @@ The system is designed as a **microservice** that integrates into an existing ec
 | **Geofence** | A GPS-defined perimeter around a work location for clock-in verification |
 | **PTO** | Paid Time Off |
 | **NATS** | A cloud-native messaging system used for inter-service communication |
-| **JWT** | JSON Web Token — used for authentication |
-| **SSO** | Single Sign-On |
+| **JWT** | JSON Web Token — Sanctum personal access tokens issued by pizzasys; validated by the scheduling service via token introspection |
+| **pizzasys** | Central authentication and authorization service (RnD-Experts-Team/pizzasys) managing users, roles, permissions, and Sanctum tokens |
+| **AuthTokenStoreScopeMiddleware** | Middleware pattern (from sensors-app) that validates Bearer tokens against pizzasys /api/v1/auth/token-verify |
+| **Token Introspection** | Process of verifying a token's validity and authorization by calling pizzasys POST /api/v1/auth/token-verify |
+| **ServiceClient** | A registered service identity in pizzasys used for service-to-service authentication (hashed tokens) |
 | **RBAC** | Role-Based Access Control |
-| **POS** | Point of Sale system |
 | **MVP** | Minimum Viable Product — first release priority |
 | **P2** | Phase 2 — second release priority |
 | **P3** | Phase 3 — third release priority |
 | **SLA** | Service Level Agreement |
 | **WCAG** | Web Content Accessibility Guidelines |
+| **FOH** | Front of House — customer-facing areas (dining room, bar, host stand) |
+| **BOH** | Back of House — kitchen, prep areas, dishwashing, storage |
+| **Station** | A specific work area within BOH (grill, sauté, salad, etc.) |
+| **Section** | A group of tables assigned to a server in FOH |
+| **Side Work** | Pre/post-shift tasks (rolling silverware, restocking, cleaning) |
+| **Cover** | One guest served; used for labor forecasting |
+| **Turn** | Complete table cycle (seat → serve → clear → reset) |
+| **86’d** | Item unavailable; may affect staffing needs |
+| **Double** | Working two consecutive shifts (lunch + dinner) |
+| **Split Shift** | A shift with an unpaid break in the middle (e.g., 11am-2pm, 5pm-10pm) |
+| **Tip Pool** | Shared gratuity arrangement affecting scheduling preferences |
+| **Food Handler Certificate** | Required certification for food service workers |
 
 ### 1.4 References
 
 - Research Findings: `docs/plan/sched-2026-001/research_findings_sling_features.yaml`
 - Plan Document: `docs/plan/sched-2026-001/plan.yaml`
-- Sling Platform: https://getsling.com/
-- Deputy Platform: https://www.deputy.com/
-- When I Work Platform: https://www.wheniwork.com/
+- 7shifts Platform: https://www.7shifts.com/
+- HotSchedules/Fourth: https://www.fourth.com/
+- Homebase: https://joinhomebase.com/
+- Restaurant365: https://www.restaurant365.com/
 
 ---
 
@@ -123,7 +140,7 @@ The system is designed as a **microservice** that integrates into an existing ec
 │          SCHEDULING MICROSERVICE (Laravel)                        │
 │  ┌──────────────────┴──────────────────┐                         │
 │  │           REST API Layer             │                         │
-│  │    (Controllers, Middleware, Auth)   │                         │
+│  │  (Controllers, Middleware, Sanctum)  │                         │
 │  ├──────────────────────────────────────┤                         │
 │  │           Service Layer              │                         │
 │  │  (Business Logic, Validation, Rules) │                         │
@@ -137,13 +154,13 @@ The system is designed as a **microservice** that integrates into an existing ec
 │  │ Postgres│  │ Cache  │  │ Worker │  │  Storage │              │
 │  └────────┘  └────────┘  └────────┘  └──────────┘              │
 └─────────────────────────────────────────────────────────────────┘
-          │                          │
-          │ JWT Validation           │ NATS Messaging
-          ▼                          ▼
-┌──────────────────┐     ┌──────────────────────┐
-│  Central Auth    │     │   Hiring System       │
-│  System (SSO)    │     │   (Employee Data)     │
-└──────────────────┘     └──────────────────────┘
+                                 │
+                                 │ NATS Messaging
+                                 ▼
+                     ┌──────────────────────┐
+                     │   Hiring System       │
+                     │   (Employee Data)     │
+                     └──────────────────────┘
 ```
 
 ### 2.2 Technology Stack
@@ -155,7 +172,7 @@ The system is designed as a **microservice** that integrates into an existing ec
 | Cache | Redis | Session cache, schedule cache, real-time data |
 | Queue | Laravel Queue (Redis/SQS) | Async job processing |
 | Messaging | NATS | Inter-service communication (hiring sync) |
-| Authentication | Central Auth (JWT/OAuth2) | SSO, role management |
+| Authentication | pizzasys (Central Auth Service) + AuthTokenStoreScopeMiddleware | Bearer tokens issued by pizzasys; validated via token introspection |
 | File Storage | S3-compatible | Employee documents, exports |
 | Web Frontend | Next.js (React) | Dashboard scheduling pages |
 | Mobile | Flutter | iOS & Android apps |
@@ -184,7 +201,22 @@ The system supports organizations with multiple locations:
 | **Manager** | Team/location manager responsible for scheduling and approvals | Assigned location(s), scheduling, time tracking, approvals |
 | **Employee** | Staff member who views schedules, clocks in/out, and uses self-service features | Own schedule, own time records, messaging, requests |
 
-### 3.2 Permission Matrix
+### 3.2 Restaurant Positions
+
+The system is designed for restaurant operations with the following common positions:
+
+**Front of House (FOH):**
+- Server, Host/Hostess, Bartender, Barback, Busser, Food Runner, Cashier, FOH Manager
+
+**Back of House (BOH):**
+- Line Cook, Prep Cook, Sous Chef, Head Chef/Executive Chef, Dishwasher, Expo (Expeditor), Pastry Chef, BOH Manager/Kitchen Manager
+
+**Cross-functional:**
+- General Manager, Assistant Manager, Shift Lead
+
+Positions are configurable per organization. The above are default position templates for restaurant deployments.
+
+### 3.3 Permission Matrix
 
 | Feature | Admin | Manager | Employee |
 |---------|-------|---------|----------|
@@ -212,7 +244,6 @@ The system supports organizations with multiple locations:
 | **System Settings** | ✅ | ❌ | ❌ |
 | **Manage Locations** | ✅ | ❌ | ❌ |
 | **Manage Positions** | ✅ | ✅ | ❌ |
-| **Export Payroll** | ✅ | ✅ | ❌ |
 | **View Attendance** | ✅ | ✅ | ✅ (own) |
 | **Manage Geofences** | ✅ | ❌ | ❌ |
 | **Set Unavailability** | ❌ | ❌ | ✅ |
@@ -241,6 +272,8 @@ The system supports organizations with multiple locations:
   - Shifts must have a start time, end time, and at least one assigned employee or be marked as "available"
   - Shift duration must be positive and within configurable max (e.g., 16 hours)
   - System validates against employee unavailability before allowing assignment
+
+> **See also:** FR-EXCEL-001 (Named Shift Types) extends the DayPart concept with named shift codes (X1–X4 and combinations). FR-EXCEL-010 (Minimum Shift Duration) adds configurable minimum shift length enforcement. FR-EXCEL-011 (Store Operating Hours) adds per-location per-day open/close time validation. FR-EXCEL-015 (Configurable Week Start Day) supports non-Monday week starts.
 
 #### FR-SCHED-002: Shift Templates
 - **Priority:** MVP
@@ -683,6 +716,8 @@ The system supports organizations with multiple locations:
   - Break attestation is immutable once submitted
   - Manager can view break attestation history per employee
 
+> **See also:** FR-EXCEL-013 (VCI Tracking) adds tracking for voluntary/extra clock-ins outside scheduled shifts. FR-EXCEL-016 (Excused vs Unexcused Absences) extends attendance tracking with absence categorization.
+
 ---
 
 ### 4.3 Employee Breaks
@@ -858,6 +893,8 @@ The system supports organizations with multiple locations:
   - Overtime hours calculated at configured overtime rate (default: 1.5x)
   - Labor costs include overtime premiums
 
+> **See also:** FR-EXCEL-002 (Dual-Rate Pay Structure) extends wage tracking with base pay + performance pay per position.
+
 #### FR-LABOR-002: Budgeting
 - **Priority:** P2
 - **Description:** Set weekly/daily labor budgets and receive warnings when schedules exceed them.
@@ -949,17 +986,17 @@ The system supports organizations with multiple locations:
 
 #### FR-LABOR-008: Labor vs. Revenue Tracking
 - **Priority:** P3
-- **Description:** Compare labor costs against sales revenue to maintain target labor cost percentages.
+- **Description:** Compare labor costs against revenue to maintain target labor cost percentages.
 - **User Roles:** Admin/Manager view dashboards and reports
 - **Acceptance Criteria:**
-  - Input/import revenue data (manual entry or POS integration)
+  - Input/import revenue data (manual entry or third-party integration)
   - Calculate labor cost as percentage of revenue per day/week/period
   - Set target labor cost percentage goals
   - Dashboard showing actual vs. target labor percentage
   - Historical trending of labor cost percentage
   - Comparison across locations
 - **Business Rules:**
-  - Revenue data can come from POS integration or manual entry
+  - Revenue data can come from third-party integration or manual entry
   - Labor percentage = (total labor cost / total revenue) × 100
   - Alerting when labor percentage exceeds target threshold
 
@@ -967,9 +1004,9 @@ The system supports organizations with multiple locations:
 
 ### 4.6 Reporting & Analytics
 
-#### FR-REPORT-001: Payroll Reports
+#### FR-REPORT-001: Labor Cost Reports
 - **Priority:** P3
-- **Description:** Generate comprehensive payroll reports for export to payroll systems or manual processing.
+- **Description:** Generate comprehensive labor cost reports for operational analysis and third-party payroll system consumption.
 - **User Roles:** Admin/Manager generate and export reports
 - **Acceptance Criteria:**
   - Customizable date range (weekly, bi-weekly, monthly, custom)
@@ -977,11 +1014,11 @@ The system supports organizations with multiple locations:
   - Organized by employee, location, or position
   - Export formats: CSV, PDF
   - Custom pay period support
-  - Include: wage rates, calculated gross pay, overtime pay, premium pay
+  - Include: wage rates, calculated labor costs, overtime costs, premium pay
 - **Business Rules:**
-  - Only approved timesheets included in payroll reports
-  - Lock timesheets after payroll export to prevent modification
-  - Payroll reports include audit information (generated by, timestamp)
+  - Only approved timesheets included in labor cost reports
+  - Reports include audit information (generated by, timestamp)
+  - Data available via API for third-party payroll system consumption
 
 #### FR-REPORT-002: Labor Reports
 - **Priority:** P3
@@ -998,18 +1035,18 @@ The system supports organizations with multiple locations:
   - Reports use actual (timesheet) data where available, scheduled data otherwise
   - Multi-location comparison available for admin role
 
-#### FR-REPORT-003: Sales Reports
+#### FR-REPORT-003: Revenue Reports
 - **Priority:** P3
-- **Description:** View sales/revenue data alongside labor data for profitability analysis.
+- **Description:** View revenue data alongside labor data for profitability analysis.
 - **User Roles:** Admin/Manager view reports
 - **Acceptance Criteria:**
   - Revenue by period (day/week/month)
   - Labor cost as percentage of revenue
-  - Labor vs. sales trend charts
+  - Labor vs. revenue trend charts
   - Historical comparison (same period last year)
   - Filterable by location
 - **Business Rules:**
-  - Sales data sourced from POS integration or manual entry
+  - Revenue data sourced from manual entry or third-party integration
   - Historical data retained for minimum 2 years
 
 #### FR-REPORT-004: Attendance Reports
@@ -1149,37 +1186,9 @@ The system supports organizations with multiple locations:
 
 ---
 
-### 4.10 Payroll Management
+### 4.10 Payroll Integration (Future Phase)
 
-#### FR-PAY-001: Payroll Sync/Export
-- **Priority:** P2
-- **Description:** Export timesheets and payroll data to external payroll processors.
-- **User Roles:** Admin/Manager initiate export
-- **Acceptance Criteria:**
-  - One-click timesheet export for a pay period
-  - Export formats: CSV (generic), JSON (API), system-specific formats
-  - Direct integration with supported payroll systems (Gusto, Toast Payroll)
-  - Export includes: employee ID, hours (regular/overtime/premium), wages, tips
-  - Sync employees, roles, wages, and locations with payroll system
-  - Export history with status tracking
-- **Business Rules:**
-  - Only approved timesheets are exported
-  - Export locks the timesheet period from further edits
-  - Failed exports can be retried
-  - Export audit trail maintained
-
-#### FR-PAY-002: Custom Pay Periods
-- **Priority:** P2
-- **Description:** Configure timesheet reporting to match the organization's pay period frequency.
-- **User Roles:** Admin configures pay periods
-- **Acceptance Criteria:**
-  - Supported pay periods: weekly, bi-weekly, semi-monthly, monthly
-  - Custom period start day configuration (e.g., pay period starts on Monday)
-  - Timesheets auto-aligned to pay periods
-  - Reports generated per pay period
-- **Business Rules:**
-  - All employees in an organization share the same pay period
-  - Pay period changes apply to future periods only
+Payroll processing will be handled via integration with a third-party payroll provider (e.g., Gusto, ADP) through their API. Detailed specifications will be developed when this integration is prioritized. The scheduling system will expose approved timesheet data via API endpoints that the payroll integration can consume.
 
 ---
 
@@ -1294,37 +1303,13 @@ The system supports organizations with multiple locations:
 
 ### 4.12 Integrations
 
-#### FR-INT-001: POS Integration — Toast
-- **Priority:** P3
-- **Description:** Bidirectional integration with Toast POS for employee, sales, and payroll data sync.
-- **Acceptance Criteria:**
-  - Sync employees, positions, locations, and wage data between systems
-  - Import sales/revenue data for labor cost comparison
-  - Export timesheets to Toast Payroll
-  - Real-time or scheduled sync
-
-#### FR-INT-002: POS Integration — Square
-- **Priority:** P3
-- **Description:** Integration with Square POS for employee and timecard data.
-- **Acceptance Criteria:**
-  - Sync employees, positions, locations
-  - Import timecards from Square
-  - Compare scheduled vs. actual labor spend
-
-#### FR-INT-003: Payroll Integration — Gusto
+#### FR-INT-003: Payroll Integration — Gusto (Future Phase)
 - **Priority:** P3
 - **Description:** Integration with Gusto payroll for employee import and timesheet export.
 - **Acceptance Criteria:**
   - Import employee information from Gusto
-  - Export payroll data to Gusto
+  - Export approved timesheet data to Gusto
   - Two-way employee data sync
-
-#### FR-INT-004: POS Integration — Shopify
-- **Priority:** P3
-- **Description:** Integration with Shopify for employee and sales data.
-- **Acceptance Criteria:**
-  - Sync employee data
-  - Import sales data for labor analysis
 
 #### FR-INT-005: Calendar Integration
 - **Priority:** P2
@@ -1344,14 +1329,6 @@ The system supports organizations with multiple locations:
   - Rate limiting per API key
   - Versioned API (v1, v2, etc.)
   - OpenAPI/Swagger documentation
-
-#### FR-INT-007: Additional POS Integrations
-- **Priority:** P3
-- **Description:** Integration framework for Harbortouch, Restaurant Manager, POSiTouch, and other POS systems.
-- **Acceptance Criteria:**
-  - Adapter pattern for adding new POS integrations
-  - Standard data mapping: employees, timecards, sales data
-  - Configuration-driven integration (no code changes for new POS providers)
 
 ---
 
@@ -1419,11 +1396,11 @@ These features are identified from competitor analysis (Deputy, When I Work) and
 
 #### FR-AI-002: Demand Forecasting
 - **Priority:** P3
-- **Description:** Predict staffing requirements based on historical sales trends, events, weather, and other demand signals.
+- **Description:** Predict staffing requirements based on historical data, events, and other demand signals.
 - **User Roles:** Admin/Manager view forecasts
 - **Acceptance Criteria:**
-  - Forecast labor demand based on historical sales/revenue data
-  - Factor in: day of week patterns, seasonality, special events, weather
+  - Forecast labor demand based on historical revenue data
+  - Factor in: day of week patterns, seasonality, special events
   - Suggest staffing levels per time period (day parts)
   - Forecast accuracy tracking and improvement
   - Visual forecast overlay on scheduling view
@@ -1479,6 +1456,425 @@ These features are identified from competitor analysis (Deputy, When I Work) and
 
 ---
 
+### 4.15 Restaurant Operations
+
+#### FR-REST-001: Station & Section Management
+- **Priority:** MVP
+- **Description:** Manage kitchen stations and FOH sections to ensure proper coverage during each shift.
+- **User Roles:** Admin/Manager configure stations and sections; system validates during scheduling
+- **Acceptance Criteria:**
+  - Create/manage kitchen stations (grill, sauté, fry, salad, pastry, dish)
+  - Create/manage FOH sections (groups of tables assigned to servers)
+  - Assign qualified employees to stations/sections per shift
+  - Station coverage validation during scheduling (ensure all stations staffed)
+  - Sections show table count and capacity for workload balancing
+  - Visual indicator on schedule when a station/section is unstaffed
+- **Business Rules:**
+  - Each station/section belongs to a specific location
+  - Employees must be qualified for a station before assignment
+  - System warns (soft block) if any required station is unstaffed during a shift period
+
+#### FR-REST-002: Side Work Assignment
+- **Priority:** MVP
+- **Description:** Define and assign pre/post-shift side work tasks to ensure fair distribution and completion tracking.
+- **User Roles:** Admin/Manager define templates; System auto-assigns; Employee completes
+- **Acceptance Criteria:**
+  - Define side work task templates per role (opening, mid, closing)
+  - Auto-assign side work based on shift type (open, mid, close)
+  - Track side work completion with checklist
+  - Fair rotation of undesirable side work tasks
+  - Side work visible on employee's shift detail view
+- **Business Rules:**
+  - Side work templates are configurable per location and role
+  - Fair rotation algorithm tracks assignment history to distribute evenly
+  - Incomplete side work flagged for manager review
+
+#### FR-REST-003: Food Safety Certification Tracking
+- **Priority:** MVP
+- **Description:** Track and enforce food safety certifications required for restaurant employees.
+- **User Roles:** Admin/Manager manage certifications; System enforces during scheduling
+- **Acceptance Criteria:**
+  - Track certifications: Food Handler, ServSafe, TIPS/alcohol, allergen training
+  - Expiration date tracking with advance alerts (30/60/90 day)
+  - Block scheduling of employees with expired required certifications
+  - Dashboard showing certification status across all staff
+  - Document upload for certification proof
+- **Business Rules:**
+  - Required certifications are configurable per position per location
+  - Expired certification is a hard block for scheduling (configurable to soft warning)
+  - Alerts sent to both employee and manager at 90, 60, and 30 days before expiry
+
+#### FR-REST-004: Peak Hour & Demand-Based Scheduling
+- **Priority:** MVP
+- **Description:** Define and enforce minimum staffing levels during peak restaurant hours.
+- **User Roles:** Admin/Manager configure peak rules; System validates during scheduling
+- **Acceptance Criteria:**
+  - Define peak hours per location per day of week (lunch rush, dinner rush)
+  - Set minimum staffing levels per station/section during peak hours
+  - Visual warnings when peak hour coverage is insufficient
+  - Historical demand data integration for scheduling recommendations
+  - Local event consideration for staffing adjustments
+- **Business Rules:**
+  - Peak hour rules are location-specific and day-of-week specific
+  - Understaffing during peak hours is a soft warning (overridable by manager)
+  - Minimum staffing levels can be set for total FOH, total BOH, and per-station
+
+#### FR-REST-005: Tip Pool Configuration
+- **Priority:** P2
+- **Description:** Configure and track tip pool groups to ensure fair scheduling of tip-eligible shifts.
+- **User Roles:** Admin configures tip pools; Manager views distribution; Employee views own eligibility
+- **Acceptance Criteria:**
+  - Define tip pool groups per location (FOH pool, bar pool, etc.)
+  - Mark shifts as tip-eligible or non-tip-eligible
+  - Track tip pool membership for scheduling equality
+  - Ensure fair tip-pool-eligible shift distribution among qualified staff
+- **Business Rules:**
+  - Tip pool groups are location-specific
+  - System tracks tip-eligible hours per employee for fair distribution reporting
+  - Tip pool configuration is tracking/reporting only — system does not process actual tip payments
+
+#### FR-REST-006: Split Shift Support
+- **Priority:** P2
+- **Description:** Support split shifts common in restaurants (e.g., lunch service + dinner service with unpaid break).
+- **User Roles:** Admin/Manager create split shifts; Employee views
+- **Acceptance Criteria:**
+  - Create split shifts with unpaid break in the middle
+  - Display split shifts clearly in calendar view (visually distinct from continuous shifts)
+  - Calculate total worked hours correctly (excluding unpaid break)
+  - Compliance rules for minimum break duration between split shift segments
+- **Business Rules:**
+  - Split shift minimum break configurable per location (default: 2 hours)
+  - Split shift premium pay calculated if required by jurisdiction (see FR-LABOR-006)
+  - Total hours for overtime calculation include only worked segments
+
+#### FR-REST-007: Training & Onboarding Shifts
+- **Priority:** P2
+- **Description:** Support training shifts where new employees shadow experienced staff before solo scheduling.
+- **User Roles:** Admin/Manager create training shifts; System tracks progress
+- **Acceptance Criteria:**
+  - Mark shifts as training shifts with assigned trainer
+  - Track employee training progress per position/station
+  - Shadow shift support (trainee paired with experienced staff)
+  - Training completion requirements before solo scheduling
+- **Business Rules:**
+  - Training shifts are tagged distinctly on the schedule
+  - Trainee cannot be scheduled solo on a station until training is marked complete
+  - Training completions are logged with trainer sign-off
+
+> **See also:** FR-EXCEL-009 (Cross-Training Matrix) adds a station-by-employee proficiency matrix with scored proficiency levels (1–5) per station.
+
+#### FR-REST-008: Seasonal & Event Staffing
+- **Priority:** P2
+- **Description:** Manage seasonal employees and event-based staffing needs common in restaurant operations.
+- **User Roles:** Admin/Manager manage seasonal staff and events
+- **Acceptance Criteria:**
+  - Seasonal staff management with contract start/end dates
+  - Event scheduling (catering, private dining, holidays)
+  - Temporary staff augmentation tracking
+  - Seasonal availability patterns
+- **Business Rules:**
+  - Seasonal employees auto-deactivated after contract end date
+  - Event shifts can be created outside normal operating hours
+  - Seasonal staff flagged distinctly in reporting
+
+---
+
+### 4.16 Excel-Derived Operational Features
+
+These functional requirements are derived from analysis of a production Excel scheduling workbook used across 30+ restaurant locations. They capture real-world operational patterns not covered by competitor-inspired features. No actual data (names, store IDs, sales figures) is included — only feature structures and workflow patterns.
+
+#### 4.16.1 Scheduling Mechanics
+
+##### FR-EXCEL-001: Named Shift Types
+- **Priority:** P2
+- **Description:** Define named shift types corresponding to distinct day-part blocks — Opening (X1), Lunch (X2), Dinner (X3), Closing (X4) — and composite shift codes for multi-block coverage (X1/2, X2/3, X3/4, X1/2/3, X2/3/4, XALL). Supplements the existing DayPart system (FR-SCHED-011) with explicit shift-type codes usable in scheduling and reporting.
+- **User Roles:** Admin configures shift types; Manager applies to shifts; Employee views
+- **Acceptance Criteria:**
+  - Admin can create and configure named shift types with unique codes (e.g., X1, X2, X3, X4)
+  - Each shift type maps to a time range derived from the associated DayPart(s)
+  - Composite shift types (e.g., X1/2, XALL) automatically span the union of their component DayPart time ranges
+  - Shifts can be assigned a shift type in addition to start/end times
+  - Schedule views filterable and color-coded by shift type
+  - Shift type codes appear on printed and exported schedules
+- **Business Rules:**
+  - Shift types are organization-scoped and configurable
+  - Shift type codes must be unique within an organization
+  - Composite codes must reference valid component shift types
+  - Shift types supplement, not replace, DayParts — a shift can have both a DayPart and a shift type
+
+##### FR-EXCEL-010: Minimum Shift Duration
+- **Priority:** P2
+- **Description:** Enforce a configurable minimum shift length (e.g., 4-hour minimum) to prevent uneconomical short shifts. The system warns or blocks creation of shifts shorter than the minimum.
+- **User Roles:** Admin configures minimum; System enforces during scheduling
+- **Acceptance Criteria:**
+  - Admin can set a minimum shift duration per organization or per location (in hours)
+  - System displays a warning when a shift is created below the minimum duration
+  - Configurable behavior: soft warning (overridable) or hard block
+  - Existing shifts below the minimum are flagged in a report but not auto-modified
+  - Minimum duration visible in scheduling settings
+- **Business Rules:**
+  - Default minimum: 4 hours (configurable)
+  - Minimum applies to regular shifts only — training shifts may have a separate minimum
+  - Enforcement mode (warn vs. block) configurable per organization
+
+##### FR-EXCEL-011: Store Operating Hours
+- **Priority:** P1
+- **Description:** Configure per-location per-day-of-week open and close times. Shifts are validated against operating hours to prevent scheduling outside business hours.
+- **User Roles:** Admin configures operating hours per location; System validates during scheduling
+- **Acceptance Criteria:**
+  - Admin can set open time and close time for each day of the week per location
+  - Support for locations closed on specific days (no operating hours)
+  - System warns when a shift extends beyond operating hours
+  - Operating hours displayed as a visual overlay on the schedule grid
+  - Support for overnight operating hours (close time past midnight)
+- **Business Rules:**
+  - Operating hours are location-specific and day-of-week-specific
+  - Shifts extending beyond operating hours trigger a soft warning (overridable)
+  - Operating hour changes do not retroactively affect published schedules
+
+##### FR-EXCEL-015: Configurable Week Start Day
+- **Priority:** P2
+- **Description:** Support configurable week start day per organization (e.g., Tuesday→Monday instead of the default Monday→Sunday). Affects schedule views, weekly hour calculations, and overtime tracking.
+- **User Roles:** Admin configures; System applies globally for the organization
+- **Acceptance Criteria:**
+  - Admin can set the week start day (Monday through Sunday) in organization settings
+  - Schedule grid, weekly views, and weekly summary reports respect the configured week start
+  - Overtime calculations use the configured week boundary
+  - Weekly hour totals calculated from the configured week start day
+- **Business Rules:**
+  - Default week start: Monday
+  - Changing the week start day recalculates weekly summaries going forward; historical data retains its original week boundaries
+  - Week start day is organization-scoped (all locations within an organization share the same week start)
+
+#### 4.16.2 Employee Management
+
+##### FR-EXCEL-002: Dual-Rate Pay Structure
+- **Priority:** P1
+- **Description:** Support a base pay rate plus a performance pay rate per position. Positions follow a configurable hierarchy (e.g., SP, M, M-T, SM, AM, CM) with distinct base and performance rates at each level. Total pay = base + performance.
+- **User Roles:** Admin configures position pay rates; Manager views labor costs with dual-rate breakdown
+- **Acceptance Criteria:**
+  - Each position can have a base hourly rate and a performance hourly rate
+  - Position hierarchy is configurable with display order
+  - Employee total hourly cost = base rate + performance rate for their position
+  - Labor cost reports show base vs. performance pay breakdown
+  - Dual-rate structure reflected in timesheets, budgets, and labor percentage calculations
+  - Override capability: employee-level base and/or performance rate overrides
+- **Business Rules:**
+  - Performance rate can be zero (base-only positions)
+  - Overtime multiplier applies to combined rate (base + performance) unless configured otherwise
+  - Dual-rate structure extends the existing wage hierarchy (employee override > position rate > org default)
+
+##### FR-EXCEL-003: Position Max Hours
+- **Priority:** P2
+- **Description:** Configure maximum weekly hours per position (e.g., SM=50h, AM=55h, CM=60h) that supplement the organization-wide overtime threshold. Enables position-specific hour caps reflecting different role expectations.
+- **User Roles:** Admin configures per-position max hours; System enforces during scheduling
+- **Acceptance Criteria:**
+  - Admin can set a maximum weekly hours value per position
+  - System warns when scheduling an employee beyond their position's max hours
+  - Position max hours visible in the scheduling conflict panel
+  - Reports show hours vs. position max hours per employee
+- **Business Rules:**
+  - Position max hours is a soft warning (overridable by manager)
+  - If an employee holds multiple positions, the highest max hours applies
+  - Position max hours is independent of the organization overtime threshold
+
+##### FR-EXCEL-004: Employment Classification
+- **Priority:** P1
+- **Description:** Track part-time (PT) vs. full-time (FT) status with configurable hour caps (e.g., PT max 28h, FT target 40h). Also track tax classification (W-2 employee vs. 1099 contractor) for compliance and reporting.
+- **User Roles:** Admin configures classifications; Manager views during scheduling; System enforces hour caps
+- **Acceptance Criteria:**
+  - Employee profile includes employment type (PT/FT) with configurable hour thresholds
+  - PT employees: system warns when scheduled hours exceed PT max (default: 28h)
+  - FT employees: system alerts when scheduled hours fall significantly below FT target (default: 40h)
+  - Tax classification field (W-2 / 1099) tracked per employee
+  - 1099 contractors distinguished in labor cost reports, timesheets, and tax-related exports
+  - Bulk filter employees by employment type and tax classification
+- **Business Rules:**
+  - PT max hours and FT target hours are configurable per organization
+  - PT hour cap is a soft warning (overridable) to prevent accidental FT-level scheduling
+  - 1099 contractors are excluded from overtime calculations and benefit accruals
+  - Tax classification changes are audit-logged
+
+##### FR-EXCEL-005: Availability Preference Codes
+- **Priority:** P2
+- **Description:** Extend employee unavailability (FR-SCHED-010) with structured preference codes: OA (Open Availability), AM (Morning only), PM (Evening only), SS (Split Shift willing), plus free-text notes. Provides richer availability data for scheduling.
+- **User Roles:** Employee sets preferences; Manager views during scheduling
+- **Acceptance Criteria:**
+  - Employee can select one or more availability preference codes from a predefined list
+  - Free-text notes field for additional availability context
+  - Preference codes visible on the scheduling grid as employee badges/icons
+  - Schedule builder can filter employees by availability preference code
+  - Preference codes configurable per organization (admin can add/rename codes)
+- **Business Rules:**
+  - Preference codes are informational (soft guidance), not hard constraints
+  - OA (Open Availability) is the default if no preference is set
+  - Preferences supplement, not replace, the existing unavailability window system
+
+##### FR-EXCEL-006: Extended Employee Profile
+- **Priority:** P3
+- **Description:** Capture additional employee profile data observed in production scheduling: date of birth, family status, car ownership, new team member flag, and uniform tracking (issued Y/N, shirt count). Supports operational decision-making.
+- **User Roles:** Admin/Manager maintain extended profile; Employee views own
+- **Acceptance Criteria:**
+  - Employee profile includes optional fields: DOB, family status, car ownership (Y/N), new team member flag
+  - Uniform tracking: issued (Y/N), shirt count, size
+  - Extended profile fields visible on employee detail page
+  - Fields are optional — not required for employee creation
+  - New team member flag auto-set based on hire date (configurable threshold, e.g., first 90 days)
+- **Business Rules:**
+  - DOB and family status are PII — encrypted at rest and restricted to Admin/Manager visibility
+  - Car ownership is used for informational/carpool coordination purposes only
+  - New team member flag automatically clears after the configurable threshold period
+
+##### FR-EXCEL-007: Employee Safety Score
+- **Priority:** P2
+- **Description:** Track a DA Safety Score per employee (numeric value tracked over time). The score factors into scheduling priority and station assignment decisions.
+- **User Roles:** Manager enters/updates scores; Admin views all; Employee views own
+- **Acceptance Criteria:**
+  - Numeric safety score per employee (configurable scale, e.g., 0–100)
+  - Score history tracked with timestamps and optional notes
+  - Safety score visible on employee profile and in scheduling views
+  - Sorting/filtering employees by safety score during scheduling
+  - Optional: low safety score triggers a soft warning when assigning to certain stations
+- **Business Rules:**
+  - Safety score is manager-entered (not auto-calculated)
+  - Score updates are audit-logged with the updating manager's identity
+  - Low score threshold configurable per organization — triggers advisory alert only
+
+##### FR-EXCEL-008: Tenure Tracking & Milestones
+- **Priority:** P2
+- **Description:** Automatically calculate days since hire and months of tenure per employee. Award milestone badges at configurable thresholds (e.g., 90-day, 6-month, 1-year). Display visual indicators on the schedule.
+- **User Roles:** System calculates automatically; Manager/Employee view milestones
+- **Acceptance Criteria:**
+  - Employee profile shows days since hire and months of tenure (auto-calculated from hire_date)
+  - Configurable milestone thresholds with names and badge/icon
+  - Milestone badges displayed on schedule grid next to employee name
+  - Notification sent to manager when an employee reaches a milestone
+  - Milestone history viewable on employee profile
+- **Business Rules:**
+  - Tenure calculated from hire_date to current date (no deductions for leave)
+  - Default milestones: 90 days, 6 months, 1 year, 2 years (configurable)
+  - Milestones are organization-scoped and configurable
+
+#### 4.16.3 Station & Training
+
+##### FR-EXCEL-009: Cross-Training Matrix
+- **Priority:** P1
+- **Description:** Maintain a station-by-employee proficiency matrix tracking which employees are trained on which stations (e.g., OP, M, L, C, D mapped to configurable station names). Each cell records a proficiency level (1–5). Used by auto-scheduling for coverage optimization and displayed as a visual matrix for managers.
+- **User Roles:** Manager maintains matrix; Admin views all; System uses for scheduling
+- **Acceptance Criteria:**
+  - Visual matrix view: rows = employees, columns = stations, cells = proficiency level (1–5)
+  - Manager can update proficiency levels per employee per station
+  - Proficiency levels: 1 (Beginner), 2 (Basic), 3 (Competent), 4 (Proficient), 5 (Expert)
+  - Auto-scheduling considers proficiency when assigning employees to stations
+  - Filter matrix by location, position, or minimum proficiency level
+  - Export matrix to CSV/PDF for training planning
+- **Business Rules:**
+  - Proficiency level 0 or blank = not trained (cannot be assigned to that station)
+  - Minimum proficiency level for solo station assignment configurable per station (default: 3)
+  - Proficiency updates are audit-logged
+  - Cross-training matrix extends the existing TrainingRecord entity with station-level granularity
+
+#### 4.16.4 Time & Attendance
+
+##### FR-EXCEL-013: VCI (Voluntary Clock-In) Tracking
+- **Priority:** P3
+- **Description:** Track voluntary/extra clock-ins when employees work outside their scheduled shifts (e.g., coming in to help during a rush). Differentiate VCI entries from scheduled clock-ins in timesheets and labor cost calculations.
+- **User Roles:** Employee clocks in voluntarily; Manager reviews and approves VCI entries
+- **Acceptance Criteria:**
+  - If an employee clocks in without a matching scheduled shift, the time entry is flagged as VCI
+  - VCI entries visually distinguished in timesheets (badge/icon)
+  - Manager approval required for VCI entries before they count toward labor costs
+  - VCI hours tracked separately in labor reports
+  - Report showing VCI frequency per employee
+- **Business Rules:**
+  - VCI entries require manager approval to be included in payable hours
+  - Unapproved VCI entries are excluded from overtime calculations
+  - VCI clock-in follows the same geofence and early clock-in rules as scheduled clock-ins
+
+##### FR-EXCEL-014: Hours Wanted vs Hours Given
+- **Priority:** P2
+- **Description:** Track each employee's desired weekly hours and compare against actual scheduled hours. Alert managers when employees consistently receive fewer hours than desired.
+- **User Roles:** Employee sets desired hours; Manager views variance; System alerts
+- **Acceptance Criteria:**
+  - Employee profile includes a "desired weekly hours" field
+  - Dashboard/report showing desired vs. actual scheduled hours per employee per week
+  - Variance calculation: actual scheduled − desired hours
+  - Alert to manager when an employee's actual hours fall below desired hours for a configurable number of consecutive weeks (default: 2)
+  - Sorting employees by hours deficit during shift assignment (suggest under-scheduled employees first)
+- **Business Rules:**
+  - Desired hours is employee-entered (self-service)
+  - Hours deficit alert is advisory only — does not block scheduling
+  - Desired hours factor into auto-scheduling fairness algorithm as a weighting input
+
+##### FR-EXCEL-016: Excused vs Unexcused Absences
+- **Priority:** P2
+- **Description:** Categorize employee absences as excused or unexcused. Track counts separately with different impact on attendance scoring and reporting. Enhances the existing attendance tracking (FR-TIME-009, FR-TIME-010).
+- **User Roles:** Manager categorizes absences; Admin views reports; Employee views own record
+- **Acceptance Criteria:**
+  - When recording a no-show or absence, manager can mark it as excused or unexcused
+  - Separate counters for excused and unexcused absences per employee per period
+  - Attendance reports show excused vs. unexcused breakdown
+  - Configurable thresholds for unexcused absence alerts (e.g., alert at 3 unexcused absences per month)
+  - Absence category editable by manager after initial recording (with audit trail)
+- **Business Rules:**
+  - Default category is unexcused unless explicitly set to excused by manager
+  - Excused absences do not negatively impact attendance score
+  - Unexcused absence count used in attendance pattern reporting and employee review data
+
+#### 4.16.5 Recognition & Culture
+
+##### FR-EXCEL-017: Employee Recognition System
+- **Priority:** P2
+- **Description:** Structured status letter / recognition system supporting multiple letter types: Thank You (O), Performance Reduction (P), Attendance Reduction (A), Great Job (G), Suspension (SA), Welcome (W), Training Report (CDV). Each letter is tracked per employee with dates.
+- **User Roles:** Manager creates recognition entries; Admin views all; Employee views own
+- **Acceptance Criteria:**
+  - Predefined recognition/action letter types with configurable codes and names
+  - Manager can create a letter/recognition entry for an employee with: type, date, notes
+  - Employee profile shows recognition history (chronological list)
+  - Filter employees by recognition type (e.g., show all employees with a recent "Great Job")
+  - Summary counts per recognition type per employee visible on profile
+  - Recognition types configurable per organization (admin can add/rename types)
+- **Business Rules:**
+  - Recognition entries are append-only (cannot be deleted, only voided with a reason)
+  - Negative actions (Performance Reduction, Suspension) restricted to Admin/Manager with appropriate permission
+  - Recognition data is included in employee record exports for HR review
+
+#### 4.16.6 Analytics & Reporting
+
+##### FR-EXCEL-019: Printable Schedule View
+- **Priority:** P2
+- **Description:** Generate a print-optimized schedule format showing employee name, position, and daily IN/OUT times for the week. Designed for break room posting.
+- **User Roles:** Manager generates and prints; Employees view posted schedule
+- **Acceptance Criteria:**
+  - Print-optimized layout: table with employee rows and day columns showing IN/OUT times
+  - Include employee name, position, and shift type per day
+  - Page breaks and formatting optimized for standard paper sizes (Letter, A4)
+  - Option to include or exclude position, location, and notes columns
+  - PDF export for digital distribution in addition to direct print
+  - Header includes week dates, location name, and generation timestamp
+- **Business Rules:**
+  - Only published schedules can be printed/exported
+  - Printable view excludes wage, cost, and other sensitive data
+  - PDF export respects the same data visibility rules as the web schedule view
+
+##### FR-EXCEL-020: Visual Position Coverage Chart
+- **Priority:** P2
+- **Description:** Hourly timeline chart showing shift blocks (OPEN, LUNCH, DINNER, CLOSE) per position. Highlights coverage gaps where a position is unstaffed during operating hours. Serves as a manager planning tool for identifying scheduling holes.
+- **User Roles:** Manager views during scheduling; Admin views for reporting
+- **Acceptance Criteria:**
+  - Horizontal timeline (hours of the day) with rows per position
+  - Shift blocks rendered as colored bars labeled with shift type (OPEN, LUNCH, DINNER, CLOSE)
+  - Coverage gaps highlighted in red where a position has no assigned employee
+  - Filter by location, day, and position group (FOH/BOH)
+  - Hover/click on a gap to see suggested available employees
+  - Overlay operating hours to distinguish gaps within vs. outside business hours
+- **Business Rules:**
+  - Coverage chart uses operating hours (FR-EXCEL-011) to determine the relevant time window
+  - Gaps outside operating hours are not flagged as coverage issues
+  - Coverage chart is read-only — shift assignment is done via the main schedule builder
+
+---
+
 ## 5. Non-Functional Requirements
 
 ### 5.1 Performance
@@ -1500,8 +1896,8 @@ These features are identified from competitor analysis (Deputy, When I Work) and
 
 | ID | Requirement | Details |
 |----|-----------|---------|
-| NFR-SEC-001 | Authentication | JWT-based SSO via Central Auth; token expiry < 1 hour; refresh token rotation |
-| NFR-SEC-002 | Authorization | RBAC enforcement on every API endpoint; role claims validated from JWT |
+| NFR-SEC-001 | Authentication | Bearer tokens issued by pizzasys; validated via AuthTokenStoreScopeMiddleware calling /api/v1/auth/token-verify; 3-day token expiry; Redis-cached verification (30s TTL) |
+| NFR-SEC-002 | Authorization | RBAC enforcement on every API endpoint; role checked from authenticated user model |
 | NFR-SEC-003 | Data encryption | TLS 1.2+ in transit; AES-256 at rest for sensitive data and documents |
 | NFR-SEC-004 | OWASP Top 10 | Full compliance; input validation, injection prevention, CSRF protection |
 | NFR-SEC-005 | Audit logging | All create/update/delete operations logged with user, timestamp, and IP |
@@ -1509,7 +1905,7 @@ These features are identified from competitor analysis (Deputy, When I Work) and
 | NFR-SEC-007 | PII protection | Employee personal data accessible only by authorized roles; encrypted at rest |
 | NFR-SEC-008 | Session management | Configurable session timeout; concurrent session limits; forced logout capability |
 | NFR-SEC-009 | API key management | API keys for third-party integrations; revocable; scoped permissions |
-| NFR-SEC-010 | Password policy | N/A (handled by Central Auth); system enforces only JWT validation |
+| NFR-SEC-010 | Password policy | Password complexity rules enforced by the application; bcrypt hashing |
 
 ### 5.3 Scalability
 
@@ -1576,7 +1972,7 @@ These features are identified from competitor analysis (Deputy, When I Work) and
 | **Organization** | Top-level tenant / company | id, name, slug, timezone, settings_json, plan_tier, created_at |
 | **Location** | Physical work location within an organization | id, org_id, name, address, lat, lng, timezone, geofence_radius, settings_json |
 | **Position** | Job role/position (e.g., Server, Bartender) | id, org_id, name, color, default_wage, skills_json |
-| **Employee** | A user within the scheduling system | id, org_id, external_auth_id, hiring_system_id, first_name, last_name, email, phone, avatar_url, pay_type (hourly/salary), hourly_wage, status (active/inactive), hire_date |
+| **Employee** | A user within the scheduling system | id, org_id, external_auth_id, hiring_system_id, first_name, last_name, email, phone, avatar_url, pay_type (hourly/salary), hourly_wage, status (active/inactive), hire_date, employment_type (PT/FT), tax_classification (W2/1099), desired_weekly_hours, safety_score, tenure_milestone, uniform_issued, uniform_count, dob, family_status, has_car, is_new_team_member |
 | **EmployeeLocation** | Many-to-many: employee ↔ location | id, employee_id, location_id, is_primary |
 | **EmployeePosition** | Many-to-many: employee ↔ position, with optional wage override | id, employee_id, position_id, wage_override |
 | **Schedule** | A named scheduling period (typically a week) | id, org_id, location_id, week_start_date, status (draft/published), published_at, published_by |
@@ -1612,8 +2008,20 @@ These features are identified from competitor analysis (Deputy, When I Work) and
 | **Notification** | System notification record | id, recipient_id, type, title, body, data_json, channel (push/sms/email/in_app), status (pending/sent/read), sent_at, read_at |
 | **NotificationPreference** | User notification preferences | id, employee_id, notification_type, push_enabled, sms_enabled, email_enabled |
 | **AuditLog** | Immutable audit trail | id, org_id, actor_id, action, entity_type, entity_id, old_values_json, new_values_json, ip_address, created_at |
-| **IntegrationConfig** | External integration configuration | id, org_id, provider (toast/square/gusto/etc.), config_json (encrypted), status, last_sync_at |
-| **Revenue** | Revenue data (from POS or manual entry) | id, org_id, location_id, date, amount, source (pos_integration/manual), pos_provider |
+| **IntegrationConfig** | External integration configuration | id, org_id, provider (gusto/adp/calendar/etc.), config_json (encrypted), status, last_sync_at |
+| **Revenue** | Revenue data (manual entry or integration) | id, org_id, location_id, date, amount, source (integration/manual), provider |
+| **Station** | Kitchen station or FOH work area | id, location_id, name, type (foh/boh), display_order, is_active |
+| **Section** | Group of tables assigned to a server | id, location_id, name, table_count, capacity, is_active |
+| **EmployeeCertification** | Food safety and other certifications | id, employee_id, certification_type, issued_date, expiry_date, document_url, verified_by, status (active/expired/pending) |
+| **SideWorkTemplate** | Configurable side work task list per role | id, location_id, role, shift_type (open/mid/close), tasks_json |
+| **SideWorkAssignment** | Assigned side work instance | id, shift_id, employee_id, template_id, completed_at, verified_by |
+| **TipPoolGroup** | Tip pool configuration per location | id, location_id, name, eligible_positions, distribution_method |
+| **PeakHourRule** | Minimum staffing during peak periods | id, location_id, day_of_week, start_time, end_time, min_foh_staff, min_boh_staff, min_per_station |
+| **TrainingRecord** | Employee training progress per position/station | id, employee_id, position, station_id, trainer_id, started_at, completed_at, status (in_progress/completed), notes |
+| **ShiftType** | Named shift type definition (e.g., X1=Opening, X2=Lunch) | id, org_id, code, name, component_codes_json, mapped_day_part_ids_json, display_order, color |
+| **CrossTrainingEntry** | Station-by-employee proficiency record | id, employee_id, station_id, proficiency_level (1–5), assessed_by, assessed_at, notes |
+| **EmployeeRecognition** | Recognition/action letter entry per employee | id, employee_id, type_code, type_name, date, notes, created_by, voided_at, void_reason |
+| **AvailabilityPreference** | Structured availability preference per employee | id, employee_id, code (OA/AM/PM/SS/custom), notes, effective_from, effective_to |
 
 ### 6.2 Key Relationships
 
@@ -1635,26 +2043,43 @@ Shift ──< ShiftSwapRequest
 Employee ──< TimeEntry, LeaveRequest, Unavailability, Document, Notification
 Employee ──< ConversationMember ──> Conversation ──< Message
 Employee ──< PTOBalance (per LeaveType)
+Employee ──< EmployeeCertification, TrainingRecord, SideWorkAssignment
+Employee ──< CrossTrainingEntry ──> Station
+Employee ──< EmployeeRecognition
+Employee ──< AvailabilityPreference
+
+Location ──< Station, Section, PeakHourRule, TipPoolGroup, SideWorkTemplate
 
 ShiftTemplate, ScheduleTemplate, TaskTemplate (reusable org-scoped configs)
+Organization ──< ShiftType
 ```
 
 ---
 
 ## 7. Integration Requirements
 
-### 7.1 Central Auth System
+### 7.1 Authentication (via pizzasys — Central Auth Service)
+
+The scheduling system delegates all authentication to **pizzasys** (RnD-Experts-Team/pizzasys), the central auth service. The scheduling service is a **consumer service** following the sensors-app pattern — it does NOT manage users, passwords, or tokens directly.
 
 | Aspect | Specification |
 |--------|--------------|
-| **Protocol** | OAuth 2.0 / OpenID Connect (assumed) |
-| **Token Format** | JWT with standard claims + custom role/organization claims |
-| **Validation** | Scheduling service validates JWT signature and expiry on every request |
-| **Role Mapping** | Auth roles (admin, manager, employee) mapped to scheduling system RBAC |
-| **User Provisioning** | On first login, create/update Employee record from JWT claims |
-| **Token Refresh** | Handled by frontend/mobile; backend only validates access tokens |
-| **Session Management** | Stateless backend; session state managed by auth service |
-| **Logout** | Token revocation via auth service; scheduling service clears local cache |
+| **Auth Service** | pizzasys — central auth service managing users, roles, permissions, and Sanctum tokens |
+| **Consumer Pattern** | Scheduling follows the sensors-app integration pattern (AuthTokenStoreScopeMiddleware) |
+| **Login Flow** | Clients (frontend/mobile) call pizzasys `POST /api/v1/auth/login` directly to obtain a Bearer token |
+| **Login Request** | `{ email, password, client_type: 'web'\|'mobile', device: { device_id, platform, model, os_version, app_version }, fcm_token }` |
+| **Token Format** | Sanctum personal access token (Bearer token); 3-day default expiry; managed by pizzasys |
+| **Token Validation** | Scheduling validates tokens via `AuthTokenStoreScopeMiddleware` calling pizzasys `POST /api/v1/auth/token-verify` |
+| **Verify Request** | `{ service, token, method, path, route_name, store_context }` — sent with ServiceClient Bearer auth |
+| **Verify Response** | `{ active, roles, permissions, user, ext: { authorized } }` — scheduling enforces `active=true` AND `ext.authorized=true` |
+| **Service-to-Service** | Scheduling registers as a `ServiceClient` in pizzasys; uses hashed service token for /token-verify calls |
+| **Role Management** | Roles and permissions managed in pizzasys (Spatie Laravel Permission); returned in token-verify response; enforced locally via policies |
+| **Store Scoping** | Multi-tenant store-based role assignments managed in pizzasys (UserRoleStore pivot) |
+| **User Provisioning** | Users created in pizzasys; employee records synced to scheduling via NATS hiring events |
+| **Password Reset** | Handled by pizzasys OTP flow: `POST /auth/forgot-password` → OTP email → `POST /auth/reset-otp-verify` → `POST /auth/reset-password` |
+| **Token Refresh** | pizzasys `POST /auth/refresh-token` revokes all tokens and issues new one (3-day expiry) |
+| **Caching** | Token verification results cached in Redis (30s TTL) to reduce pizzasys load |
+| **Correlation** | X-Correlation-Id header propagated across all service calls for request tracing |
 
 ### 7.2 NATS Messaging — Hiring System Sync
 
@@ -1684,18 +2109,7 @@ ShiftTemplate, ScheduleTemplate, TaskTemplate (reusable org-scoped configs)
 | hire_date | hire_date | Date format |
 | status | status | Map: active/terminated → active/inactive |
 
-### 7.3 POS System Integrations
-
-| Aspect | Specification |
-|--------|--------------|
-| **Architecture** | Adapter pattern: POS integration adapter per provider behind common interface |
-| **Common Interface** | `syncEmployees()`, `syncTimecards()`, `importSalesData()`, `exportTimesheets()` |
-| **Data Flow** | POS → Scheduling: sales/revenue, employee data; Scheduling → POS: timesheets |
-| **Sync Method** | Webhook (preferred) with polling fallback |
-| **Target Systems** | Toast (priority), Square, Shopify, Gusto (payroll), Harbortouch, Restaurant Manager, POSiTouch |
-| **Extensibility** | New POS providers added via configuration + adapter class |
-
-### 7.4 Calendar Sync
+### 7.3 Calendar Sync
 
 | Aspect | Specification |
 |--------|--------------|
@@ -1705,14 +2119,14 @@ ShiftTemplate, ScheduleTemplate, TaskTemplate (reusable org-scoped configs)
 | **Updates** | Schedule changes reflected on next calendar refresh (depends on client polling) |
 | **Security** | Feed URLs contain unique, revocable token per employee |
 
-### 7.5 Payroll System Integration
+### 7.4 Payroll System Integration (Future Phase)
 
 | Aspect | Specification |
 |--------|--------------|
-| **Gusto** | API integration for employee import and timesheet export |
-| **Toast Payroll** | Direct integration via Toast ecosystem API |
+| **Gusto** | API integration for employee import and approved timesheet export (future phase) |
+| **ADP** | API integration for employee and timesheet data sync (future phase) |
 | **Generic** | CSV export with configurable column mapping |
-| **Data Exported** | Employee ID, regular hours, overtime hours, premium hours, total hours, wages, tips |
+| **Data Exposed** | Employee ID, regular hours, overtime hours, premium hours, total hours, wages via API endpoints |
 
 ---
 
@@ -1755,6 +2169,13 @@ ShiftTemplate, ScheduleTemplate, TaskTemplate (reusable org-scoped configs)
 | NOTIF-031 | Integration Error | External integration failure | Email, In-App | Admin |
 | NOTIF-032 | Geofence Violation | Clock-in attempted outside geofence | In-App | Employee (+ Manager) |
 | NOTIF-033 | Sick Call-Out | Employee reports sick | Push, In-App | Manager |
+| NOTIF-034 | Certification Expiring | Employee certification approaching expiration | Push, In-App, Email | Employee + Manager |
+| NOTIF-035 | Certification Expired | Employee certification has expired | Push, In-App, Email | Employee + Manager |
+| NOTIF-036 | Peak Coverage Warning | Peak hour understaffed during scheduling | In-App | Manager |
+| NOTIF-037 | Station Unstaffed Alert | Required station has no assigned employee | In-App | Manager |
+| NOTIF-038 | Training Completion | Employee completes training for a position/station | In-App | Manager |
+| NOTIF-039 | Side Work Incomplete | Side work not completed by shift end | Push, In-App | Manager |
+| NOTIF-040 | Seasonal Staff Expiring | Seasonal employee contract ending soon | In-App, Email | Manager |
 
 ### 8.2 Notification Preferences
 
@@ -1916,8 +2337,8 @@ On hiring.employee.deactivated:
 | # | Assumption |
 |---|-----------|
 | A1 | The scheduling system is a greenfield microservice — no existing scheduling code to migrate |
-| A2 | Central Auth system exists and provides JWT-based authentication with role claims (admin/manager/employee) |
-| A3 | Central Auth handles user registration, password management, MFA, and session lifecycle |
+| A2 | Authentication is handled by pizzasys (central auth service); the scheduling service validates tokens via AuthTokenStoreScopeMiddleware |
+| A3 | User registration, password management, and session lifecycle are managed by pizzasys; the scheduling service is a consumer |
 | A4 | NATS messaging infrastructure is operational; hiring system publishes employee lifecycle events |
 | A5 | Next.js dashboard exists with established routing, layout, authentication integration, and design system |
 | A6 | Flutter mobile app may not exist yet — mobile scope document should support greenfield development |
@@ -1936,8 +2357,8 @@ On hiring.employee.deactivated:
 | C2 | Frontend must be Next.js (React) and integrated into the existing dashboard |
 | C3 | Mobile must be Flutter (Dart) — cross-platform for iOS and Android |
 | C4 | Inter-service communication for hiring sync must use NATS |
-| C5 | Authentication must go through Central Auth — no standalone auth in scheduling service |
-| C6 | No code changes to the Central Auth system or Hiring system (consume their contracts as-is) |
+| C5 | Authentication is delegated to pizzasys (external auth service) — the scheduling service must NOT manage users, passwords, or tokens directly |
+| C6 | No code changes to the Hiring system (consume their NATS contracts as-is) |
 | C7 | Mobile app implementation is deferred to a later phase but must share the same API and design system |
 | C8 | API must be RESTful (not GraphQL) for consistency with existing ecosystem |
 
@@ -1945,14 +2366,16 @@ On hiring.employee.deactivated:
 
 | # | Question | Impact | Status |
 |---|---------|--------|--------|
-| Q1 | Central Auth details: OAuth2/OIDC specifics, JWT claim structure, available scopes? | Auth integration architecture | Open |
+| Q1 | pizzasys integration: service client token rotation policy, token-verify cache TTL tuning, fallback behavior if pizzasys is unreachable? | Auth integration | Open |
 | Q2 | NATS subject naming: are topics predefined by the hiring team, or do we define jointly? | Event schema design | Open |
 | Q3 | Existing Next.js dashboard: routing pattern, design system (Tailwind? MUI?), state management library? | Frontend scope | Open |
 | Q4 | Existing Flutter codebase: any existing app to integrate with, or greenfield? Architecture pattern? | Mobile scope | Open |
 | Q5 | Multi-role employees: should the system support wage differentiation per position per employee? | Data model, labor cost | Assumed YES |
-| Q6 | POS integration priority: which POS systems should be targeted first beyond Toast? | Integration roadmap | Open |
+| Q6 | Tip pool calculation rules: per-shift, per-day, or per-pay-period distribution? | Tip pool feature design | Open |
 | Q7 | Notification channels: is SMS in scope for MVP, or only push + in-app? | Notification architecture | Open |
 | Q8 | Legal/compliance: which specific jurisdictions' labor laws must be supported at launch? | Compliance engine design | Open |
+| Q9 | Food safety certifications: which are mandatory vs optional per jurisdiction? | Certification tracking | Open |
+| Q10 | Peak hour staffing rules: auto-enforce minimums or advisory-only? | Scheduling UX | Open |
 
 ---
 
@@ -1976,54 +2399,70 @@ On hiring.employee.deactivated:
 | Pulse Survey | A brief end-of-shift employee sentiment check |
 | Dead Letter Queue | A queue for messages that failed processing after max retry attempts |
 | Tenant | An organization using the system (multi-tenancy context) |
+| FOH | Front of House — customer-facing restaurant areas |
+| BOH | Back of House — kitchen, prep, and storage areas |
+| Station | A specific work area (grill, sauté, salad, etc.) |
+| Section | A group of tables assigned to a server |
+| Side Work | Pre/post-shift tasks (rolling silverware, restocking, cleaning) |
+| Cover | One guest served; used for labor forecasting |
+| Turn | Complete table cycle (seat → serve → clear → reset) |
+| 86'd | Item unavailable; may affect staffing needs |
+| Double | Working two consecutive shifts (lunch + dinner) |
+| Split Shift | A shift with an unpaid break in the middle |
+| Tip Pool | Shared gratuity arrangement affecting scheduling preferences |
+| Food Handler Certificate | Required certification for food service workers |
 
 ### 11.2 Competitor Feature Gap Analysis
 
-| Feature | Sling | Deputy | When I Work | Our System (Target Phase) |
-|---------|-------|--------|------------|--------------------------|
-| Drag-and-Drop Scheduling | ✅ | ✅ | ✅ | MVP |
-| Shift Templates | ✅ | ✅ | ✅ | MVP |
-| Schedule Templates | ✅ | ✅ | ✅ | MVP |
-| Shift Swaps | ✅ | ✅ | ✅ | MVP |
-| Available Shifts | ✅ | ✅ | ✅ | MVP |
-| Time-Off Requests | ✅ | ✅ | ✅ | MVP |
-| Unavailability | ✅ | ✅ | ✅ | MVP |
-| Private Messaging | ✅ | ✅ | ✅ | MVP |
-| Group Messaging | ✅ (Premium) | ✅ | ✅ | P2 |
-| Newsfeed | ✅ | ✅ | ❌ | MVP |
-| Mobile Time Clock | ✅ (Premium) | ✅ | ✅ | P2 |
-| Kiosk Time Clock | ✅ (Business) | ✅ | ✅ | P2 |
-| Geofencing | ✅ (Premium) | ✅ | ✅ | P2 |
-| Timesheets | ✅ (Premium) | ✅ | ✅ | P2 |
-| Labor Cost Management | ✅ (Premium) | ✅ | ✅ | P2 |
-| Overtime Tracking | ✅ (Premium) | ✅ | ✅ | P2 |
-| Budgeting | ✅ (Premium) | ✅ | ✅ | P2 |
-| Break Compliance | ✅ | ✅ | ✅ | MVP |
-| Calendar Sync | ✅ (Premium) | ✅ | ✅ | P2 |
-| PTO Management | ✅ (Business) | ✅ | ✅ | P3 |
-| Payroll Reports | ✅ (Business) | ✅ | ✅ | P3 |
-| Attendance Reports | ✅ (Business) | ✅ | ✅ | P3 |
-| POS Integrations | ✅ | ✅ | ✅ | P3 |
-| **AI Auto Scheduling** | ❌ (basic) | ✅ | ✅ | **P3** |
-| **Demand Forecasting** | ❌ | ✅ | ❌ | **P3** |
-| **Performance Management** | ❌ | ✅ | ❌ | **P3** |
-| **Employee Engagement (Pulse)** | ❌ | ✅ | ❌ | **P3** |
-| **Fair Workweek Compliance** | ❌ (basic) | ✅ | ❌ | **P3** |
-| **Pay Rate Builder** | ❌ | ✅ | ❌ | **P3** |
-| Employee Retention Tools | ❌ | ❌ | ✅ | **P3** |
+| Feature | 7shifts | HotSchedules/Fourth | Homebase | Restaurant365 | Our System (Target Phase) |
+|---------|---------|-------------------|----------|--------------|--------------------------|
+| Drag-and-Drop Scheduling | ✅ | ✅ | ✅ | ✅ | MVP |
+| Shift Templates | ✅ | ✅ | ✅ | ✅ | MVP |
+| Schedule Templates | ✅ | ✅ | ✅ | ✅ | MVP |
+| Shift Swaps | ✅ | ✅ | ✅ | ✅ | MVP |
+| Available Shifts | ✅ | ✅ | ✅ | ❌ | MVP |
+| Time-Off Requests | ✅ | ✅ | ✅ | ✅ | MVP |
+| Unavailability | ✅ | ✅ | ✅ | ✅ | MVP |
+| Private Messaging | ✅ | ✅ | ✅ | ❌ | MVP |
+| Group Messaging | ✅ | ✅ | ✅ | ❌ | P2 |
+| Newsfeed / Announcements | ✅ | ✅ | ❌ | ❌ | MVP |
+| Mobile Time Clock | ✅ | ✅ | ✅ | ✅ | P2 |
+| Kiosk Time Clock | ✅ | ✅ | ✅ | ✅ | P2 |
+| Geofencing | ✅ | ✅ | ✅ | ❌ | P2 |
+| Timesheets | ✅ | ✅ | ✅ | ✅ | P2 |
+| Labor Cost Management | ✅ | ✅ | ✅ | ✅ | P2 |
+| Overtime Tracking | ✅ | ✅ | ✅ | ✅ | P2 |
+| Budgeting | ✅ | ✅ | ❌ | ✅ | P2 |
+| Break Compliance | ✅ | ✅ | ✅ | ✅ | MVP |
+| Calendar Sync | ✅ | ✅ | ❌ | ❌ | P2 |
+| PTO Management | ✅ | ✅ | ✅ | ❌ | P3 |
+| Labor Cost Reports | ✅ | ✅ | ✅ | ✅ | P3 |
+| Attendance Reports | ✅ | ✅ | ✅ | ✅ | P3 |
+| **Station/Section Management** | ✅ | ✅ | ❌ | ❌ | **MVP** |
+| **Side Work Assignment** | ❌ | ❌ | ❌ | ❌ | **MVP** |
+| **Food Safety Cert Tracking** | ✅ | ✅ | ❌ | ❌ | **MVP** |
+| **Peak Hour Staffing Rules** | ✅ | ✅ | ❌ | ✅ | **MVP** |
+| **Tip Pool Tracking** | ✅ | ❌ | ❌ | ❌ | **P2** |
+| **Split Shift Support** | ✅ | ✅ | ❌ | ❌ | **P2** |
+| **Training/Onboarding Shifts** | ❌ | ❌ | ❌ | ❌ | **P2** |
+| **Seasonal Staffing** | ❌ | ✅ | ❌ | ❌ | **P2** |
+| **AI Auto Scheduling** | ✅ | ✅ | ❌ | ❌ | **P3** |
+| **Demand Forecasting** | ✅ | ✅ | ❌ | ✅ | **P3** |
+| **Fair Workweek Compliance** | ✅ | ✅ | ❌ | ❌ | **P3** |
 
 ### 11.3 Feature-to-Phase Summary
 
-#### MVP (Phase 1) — Core Scheduling & Communication
+#### MVP (Phase 1) — Core Scheduling, Communication & Restaurant Essentials
 - FR-SCHED-001 through FR-SCHED-011, FR-SCHED-014 through FR-SCHED-017
 - FR-BREAK-001
 - FR-COMM-001, FR-COMM-003, FR-COMM-004
 - FR-PTO-001
 - FR-TASK-001, FR-TASK-002
 - FR-COMP-001
+- FR-REST-001, FR-REST-002, FR-REST-003, FR-REST-004
 - FR-MOB-001, FR-MOB-003 through FR-MOB-009
 
-#### Phase 2 — Time Tracking, Labor Costs, Documents
+#### Phase 2 — Time Tracking, Labor Costs, Documents & Restaurant Advanced
 - FR-SCHED-012, FR-SCHED-013
 - FR-TIME-001 through FR-TIME-008
 - FR-BREAK-002, FR-BREAK-003
@@ -2031,7 +2470,7 @@ On hiring.employee.deactivated:
 - FR-LABOR-001 through FR-LABOR-005
 - FR-COMP-002, FR-COMP-003, FR-COMP-004
 - FR-DOC-001 through FR-DOC-003
-- FR-PAY-001, FR-PAY-002
+- FR-REST-005, FR-REST-006, FR-REST-007, FR-REST-008
 - FR-INT-005, FR-INT-006
 - FR-MOB-002, FR-MOB-010, FR-MOB-011, FR-MOB-012
 
@@ -2043,7 +2482,7 @@ On hiring.employee.deactivated:
 - FR-LABOR-006 through FR-LABOR-008
 - FR-REPORT-001 through FR-REPORT-004
 - FR-PTO-002
-- FR-INT-001 through FR-INT-004, FR-INT-007
+- FR-INT-003
 - FR-AI-001 through FR-AI-005
 
 ### 11.4 Research Source Reference
@@ -2054,4 +2493,4 @@ Full feature research data, competitor analysis, pricing tier analysis, UI/UX pa
 ---
 
 *End of Software Requirements Specification*
-*Document Version 1.0 — March 23, 2026*
+*Document Version 2.0 — March 23, 2026*

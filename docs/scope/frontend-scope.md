@@ -1,80 +1,102 @@
 # Frontend Scope Document
-# Employee Scheduling System — Next.js Dashboard Pages
+# Restaurant Shift Scheduling System — Next.js Dashboard
 
-**Version:** 1.0  
+**Version:** 2.1  
 **Date:** March 23, 2026  
 **SRS Reference:** docs/srs/scheduling-srs.md  
 **Backend Scope Reference:** docs/scope/backend-scope.md  
-**Plan ID:** sched-2026-001  
+**Plan ID:** sched-2026-002, sched-2026-004  
 
 ---
 
 ## Table of Contents
 
-1. [Overview & Integration with Existing Dashboard](#1-overview--integration-with-existing-dashboard)
+1. [Overview](#1-overview)
 2. [Technology Stack](#2-technology-stack)
-3. [Page & Route Architecture](#3-page--route-architecture)
-4. [Component Architecture](#4-component-architecture)
-5. [State Management](#5-state-management)
-6. [API Integration Layer](#6-api-integration-layer)
-7. [Real-Time / WebSocket Integration](#7-real-time--websocket-integration)
-8. [Drag-and-Drop Scheduling UI](#8-drag-and-drop-scheduling-ui)
-9. [View Modes & Layouts](#9-view-modes--layouts)
-10. [Forms & Validation](#10-forms--validation)
-11. [Notification UI](#11-notification-ui)
-12. [Messaging & Communication UI](#12-messaging--communication-ui)
-13. [Time Tracking & Timesheets UI](#13-time-tracking--timesheets-ui)
-14. [Reports & Exports UI](#14-reports--exports-ui)
-15. [Accessibility](#15-accessibility)
-16. [Performance Optimization](#16-performance-optimization)
-17. [Traceability Matrix](#17-traceability-matrix)
+3. [Authentication Pages](#3-authentication-pages)
+4. [Page & Route Architecture](#4-page--route-architecture)
+5. [Component Architecture](#5-component-architecture)
+6. [Restaurant-Specific Components](#6-restaurant-specific-components)
+7. [State Management](#7-state-management)
+8. [API Integration Layer](#8-api-integration-layer)
+9. [Real-Time / WebSocket Integration](#9-real-time--websocket-integration)
+10. [Drag-and-Drop Scheduling UI](#10-drag-and-drop-scheduling-ui)
+11. [View Modes & Layouts](#11-view-modes--layouts)
+12. [Forms & Validation](#12-forms--validation)
+13. [Notification UI](#13-notification-ui)
+14. [Messaging & Communication UI](#14-messaging--communication-ui)
+15. [Time Tracking & Timesheets UI](#15-time-tracking--timesheets-ui)
+16. [Reports & Exports UI](#16-reports--exports-ui)
+17. [Accessibility](#17-accessibility)
+18. [Performance Optimization](#18-performance-optimization)
+19. [Traceability Matrix](#19-traceability-matrix)
 
 ---
 
-## 1. Overview & Integration with Existing Dashboard
+## 1. Overview
 
-### 1.1 Integration Model
+The Restaurant Shift Scheduling System is a **standalone Next.js application** purpose-built for restaurant operations. It provides shift scheduling, FOH/BOH floor management, kitchen station assignments, server section mapping, food safety certification tracking, side work management, and labor cost reporting.
 
-The scheduling features are **new pages within an existing Next.js dashboard** application. They share:
+### 1.1 Application Model
 
-- **Global layout**: Existing sidebar, top navigation, auth context
-- **Auth**: JWT tokens already managed by the existing dashboard (from Central Auth)
-- **Theme**: Existing design system / component library
-- **Routing**: New routes under `/scheduling/*` namespace
+Authentication is handled by **pizzasys** (central auth service). The frontend calls the pizzasys `/api/v1/auth/login` API to obtain a Bearer token, then includes it in all scheduling API requests. The scheduling backend validates tokens via `AuthTokenStoreScopeMiddleware`.
 
-The scheduling module does NOT have its own login, auth, or standalone layout.
+- **Auth**: Bearer token from pizzasys `/auth/login`; stored in memory/httpOnly cookie; sent to scheduling API via `Authorization: Bearer {token}`
+- **Theme**: Custom design system / component library (Radix UI / shadcn/ui)
+- **Routing**: Next.js App Router with route groups for auth, scheduling, and admin
 
-### 1.2 Entry Points
+### 1.2 Sidebar Navigation
 
 ```
-Existing Dashboard Sidebar:
-  ├── [existing pages]
-  ├── 📅 Scheduling        ← NEW section
-  │   ├── Schedule
-  │   ├── Available Shifts
-  │   ├── Swap Requests
-  │   ├── Time Off
-  │   └── Calendar
-  ├── ⏱ Time Tracking       ← NEW section
-  │   ├── Time Clock
-  │   ├── Timesheets
-  │   └── Attendance
-  ├── 💬 Communication       ← NEW section
-  │   ├── Messages
-  │   ├── Newsfeed
-  │   └── Announcements
-  ├── ✅ Tasks               ← NEW section
-  ├── 📊 Reports            ← NEW section
-  │   ├── Labor Costs
-  │   ├── Payroll
-  │   └── Attendance
-  └── ⚙️ Settings           ← NEW sub-pages
-      ├── Scheduling Settings
-      ├── Locations & Positions
-      ├── Leave Types
-      ├── Break & OT Rules
-      ├── Geofences
-      └── Integrations
+Scheduling
+├── Week View
+├── Day View
+├── Floor View (FOH/BOH)
+├── Stations
+├── Sections
+├── Shift Types              ← NEW (FR-EXCEL-003)
+├── Coverage Chart            ← NEW (FR-EXCEL-016)
+├── Open Shifts
+└── Templates
+
+Time Tracking
+├── Clock In/Out
+├── Timesheets
+└── Breaks
+
+Team
+├── Employees
+├── Training
+├── Cross-Training            ← NEW (FR-EXCEL-004)
+├── Recognition               ← NEW (FR-EXCEL-010)
+├── Certifications
+└── Availability
+
+Communication
+├── Messages
+├── Newsfeed
+└── Announcements
+
+Tasks
+├── Task Board
+└── Side Work
+
+Reports
+├── Labor Cost
+├── Attendance
+├── Overtime
+├── Coverage Analysis
+└── Hours Variance            ← NEW (FR-EXCEL-006)
+
+Settings
+├── Locations
+├── Positions & Roles
+├── Shift Types               ← NEW (FR-EXCEL-003)
+├── Operating Hours           ← NEW (FR-EXCEL-015)
+├── Peak Hour Rules
+├── Tip Pools
+├── Integrations
+└── Notifications
 ```
 
 ---
@@ -99,9 +121,69 @@ Existing Dashboard Sidebar:
 
 ---
 
-## 3. Page & Route Architecture
+## 3. Authentication Pages
 
-### 3.1 Route Definitions
+Authentication is handled by **pizzasys** (central auth service). The frontend renders a login form but authenticates against the pizzasys API, not the scheduling backend.
+
+### 3.1 Auth Routes
+
+```
+/auth
+  ├── /auth/login                         # Email + password login (calls pizzasys /auth/login)
+  ├── /auth/forgot-password                # Password reset request (calls pizzasys /auth/forgot-password)
+  └── /auth/reset-password                 # OTP verification + new password (calls pizzasys /auth/reset-password)
+```
+
+> **Note:** There is no `/auth/register` or `/auth/verify-email` route. User registration and email verification are managed entirely by pizzasys administrators.
+
+### 3.2 Auth Components
+
+```
+LoginPage
+├── EmailInput (required)
+├── PasswordInput (required)
+├── RememberMeCheckbox
+├── ForgotPasswordLink → /auth/forgot-password
+└── SubmitButton
+│   └── POST pizzasys /api/v1/auth/login { email, password, client_type: 'web' }
+│       └── On success: store Bearer token → redirect to dashboard
+
+ForgotPasswordPage
+├── EmailInput (required)
+└── SubmitButton
+    └── POST pizzasys /api/v1/auth/forgot-password { email }
+        └── OTP sent to email by pizzasys
+
+ResetPasswordPage (OTP-based)
+├── OTPInput (6-digit code from email)
+├── PasswordInput (required)
+├── ConfirmPasswordInput (required)
+└── SubmitButton
+    ├── POST pizzasys /api/v1/auth/reset-otp-verify { email, otp }
+    └── POST pizzasys /api/v1/auth/reset-password { email, otp, password, password_confirmation }
+```
+
+> **No RegisterPage** — user creation is managed by pizzasys administrators, not by the scheduling frontend.
+
+### 3.3 Auth Flow (Bearer Token via pizzasys)
+
+```
+1. POST pizzasys /api/v1/auth/login { email, password, client_type: 'web' }
+   → Returns Bearer token + user data
+2. Store token in memory (or httpOnly cookie for persistence)
+3. All scheduling API calls include: Authorization: Bearer {token}
+4. Scheduling backend validates token via AuthTokenStoreScopeMiddleware → pizzasys /auth/token-verify
+5. POST pizzasys /api/v1/auth/logout (with Bearer token) → Revokes token
+6. GET pizzasys /api/v1/auth/me → Returns authenticated user (or 401)
+```
+
+Route guards redirect unauthenticated users to `/auth/login`. After login, users are redirected to the page they originally requested. On app load, `GET /api/v1/auth/me` (via pizzasys) validates the stored token — if 401, the token is cleared and the user is redirected to login.
+
+---
+
+## 4. Page & Route Architecture
+
+### 4.1 Route Definitions
 
 ```
 /scheduling
@@ -110,18 +192,41 @@ Existing Dashboard Sidebar:
   │   ├── ?week={YYYY-MM-DD}                # Week selection
   │   └── ?view=week|day|list               # View mode
   ├── /scheduling/my-schedule                 # Employee's own schedule
+  ├── /scheduling/floor-view                  # FOH/BOH visual layout
+  ├── /scheduling/stations                    # Kitchen station management
+  │   └── /scheduling/stations/{id}          # Station detail + history
+  ├── /scheduling/sections                    # FOH section setup
+  │   └── /scheduling/sections/{id}          # Section detail + table layout
+  ├── /scheduling/shift-types                  # Shift type configuration (admin) [FR-EXCEL-003]
+  ├── /scheduling/coverage-chart               # Visual position coverage timeline [FR-EXCEL-016]
+  ├── /scheduling/schedule?print=true          # Print-optimized schedule view [FR-EXCEL-017]
   ├── /scheduling/available-shifts            # Available/open shifts listing
   ├── /scheduling/swap-requests               # Shift swap management
   ├── /scheduling/time-off                    # Leave request management
   │   └── /scheduling/time-off/request       # New request form
-  ├── /scheduling/calendar                    # Calendar overview view
+  └── /scheduling/calendar                    # Calendar overview view
 
 /time-tracking
   ├── /time-tracking/clock                    # Clock in/out interface
   ├── /time-tracking/timesheets               # Timesheet management (manager)
-  │   └── ?pay_period={YYYY-MM-DD}
   ├── /time-tracking/my-timesheets            # Employee's own timesheets
   ├── /time-tracking/attendance               # Attendance overview
+  └── /time-tracking/breaks                   # Break tracking
+
+/team
+  ├── /team/employees                         # Employee roster
+  ├── /team/training                          # Training overview
+  │   └── /team/training/{employee}           # Individual training progress
+  ├── /team/cross-training                    # Cross-training matrix view [FR-EXCEL-004]
+  │   └── /team/cross-training/{employee}     # Individual cross-training profile
+  ├── /team/recognition                       # Employee recognition log [FR-EXCEL-010]
+  │   └── /team/recognition/{employee}        # Individual recognition history
+  ├── /team/availability                      # Availability management
+  └── /team/documents                         # Employee documents
+
+/compliance
+  ├── /compliance/certifications              # All certifications overview
+  └── /compliance/certifications/expiring     # Expiring soon
 
 /communication
   ├── /communication/messages                 # Messaging inbox
@@ -135,68 +240,90 @@ Existing Dashboard Sidebar:
   ├── /tasks                                  # Task overview (manager)
   ├── /tasks/my-tasks                        # Employee's assigned tasks
   ├── /tasks/templates                        # Task template management
+  ├── /tasks/side-work                        # Side work templates
+  └── /tasks/side-work/assignments            # Current side work assignments
 
 /reports
   ├── /reports/labor                          # Labor cost reports
-  ├── /reports/payroll                        # Payroll reports
   ├── /reports/attendance                     # Attendance reports
-  ├── /reports/sales                          # Sales/revenue reports
+  ├── /reports/overtime                       # Overtime reports
+  ├── /reports/coverage                       # Coverage analysis reports
+  └── /reports/hours-variance                 # Hours wanted vs given variance report [FR-EXCEL-006]
 
 /settings
-  ├── /settings/scheduling                    # Scheduling settings
   ├── /settings/locations                     # Location management
   │   └── /settings/locations/{id}           # Location details + geofence
-  ├── /settings/positions                     # Position management
+  ├── /settings/positions                     # Position & role management
+  ├── /settings/shift-types                   # Shift type management (X1-X4 + combos) [FR-EXCEL-003]
+  ├── /settings/operating-hours               # Store operating hours config [FR-EXCEL-015]
+  ├── /settings/peak-hours                    # Peak hour rule config
+  ├── /settings/tip-pools                     # Tip pool setup
   ├── /settings/leave-types                   # Leave type config
   ├── /settings/break-rules                   # Break rule config
   ├── /settings/overtime-rules                # OT rule config
   ├── /settings/holidays                      # Holiday management
-  ├── /settings/integrations                  # POS, Payroll connections
+  ├── /settings/integrations                  # Third-party integrations
   └── /settings/notifications                 # Notification preferences
 ```
 
-### 3.2 Route Guards
+### 4.2 Route Guards
 
 ```typescript
-// All /scheduling/* routes require:
-// 1. Authenticated (JWT valid)
-// 2. Has scheduling module access
-// 3. Role-based guards per page:
+// All routes require authenticated Bearer token (validated via scheduling backend → pizzasys).
+// Unauthenticated users are redirected to /auth/login.
+// Role-based guards per page:
 
 const routePermissions: Record<string, string[]> = {
   '/scheduling/schedule':       ['admin', 'manager'],
   '/scheduling/my-schedule':    ['employee', 'manager', 'admin'],
+  '/scheduling/floor-view':     ['admin', 'manager'],
+  '/scheduling/stations':       ['admin', 'manager'],
+  '/scheduling/sections':       ['admin', 'manager'],
+  '/scheduling/shift-types':    ['admin', 'manager'],
+  '/scheduling/coverage-chart': ['admin', 'manager'],
   '/scheduling/available-shifts': ['employee', 'manager', 'admin'],
   '/time-tracking/timesheets':  ['admin', 'manager'],
   '/time-tracking/my-timesheets': ['employee', 'manager', 'admin'],
+  '/team/training':             ['admin', 'manager'],
+  '/team/cross-training':       ['admin', 'manager'],
+  '/team/recognition':          ['admin', 'manager'],
+  '/compliance/*':              ['admin', 'manager'],
+  '/tasks/side-work':           ['admin', 'manager'],
   '/reports/*':                 ['admin', 'manager'],
   '/settings/*':                ['admin'],
+  '/settings/tip-pools':        ['admin'],
   '/communication/*':           ['employee', 'manager', 'admin'],
 };
 ```
 
 ---
 
-## 4. Component Architecture
+## 5. Component Architecture
 
-### 4.1 Scheduling Components
+### 5.1 Scheduling Components
 
 ```
 ScheduleView/
 ├── ScheduleToolbar
 │   ├── LocationSelector
 │   ├── WeekPicker (← / → arrows + date picker)
-│   ├── ViewModeToggle (Week | Day | List)
+│   ├── ViewModeToggle (Week | Day | List | Floor)
 │   ├── FilterBar (position, tag, day part)
+│   │   └── ShiftTypeFilter (X1, X2, X3, X4, combos) ← NEW [FR-EXCEL-003]
 │   └── ActionBar (Publish, Copy, Template, Print)
+│       └── PrintButton ← NEW [FR-EXCEL-017] (triggers PrintableScheduleView)
 ├── ScheduleGrid (DnD context)
 │   ├── ScheduleHeader (day columns with date + day part labels)
+│   │   └── Supports configurable week start day ← NEW [FR-EXCEL-015]
 │   ├── EmployeeRow (per employee)
 │   │   ├── EmployeeInfo (avatar, name, position, hours total)
+│   │   │   ├── TenureBadge ← NEW [FR-EXCEL-009] (90-day, 6-month, 1-year milestones)
+│   │   │   └── EmploymentTypeBadge ← NEW [FR-EXCEL-008] (FT/PT/1099 indicator)
 │   │   └── ShiftCell[] (per day slot)
 │   │       ├── ShiftCard (draggable, resizable, color-coded by position)
 │   │       │   ├── ShiftTime
 │   │       │   ├── PositionBadge
+│   │       │   ├── ShiftTypeBadge ← NEW [FR-EXCEL-003] (X1/X2/X3/X4 color-coded badge)
 │   │       │   └── ShiftActions (edit, delete, copy, swap)
 │   │       └── EmptySlot (droppable — click to create)
 │   ├── UnassignedRow (shifts without employee — "Available Shifts")
@@ -216,7 +343,7 @@ ScheduleView/
     └── ConfirmButton
 ```
 
-### 4.2 Time Tracking Components
+### 5.2 Time Tracking Components
 
 ```
 TimeTrackingView/
@@ -246,7 +373,7 @@ TimeTrackingView/
     └── AttendanceLog (table)
 ```
 
-### 4.3 Communication Components
+### 5.3 Communication Components
 
 ```
 CommunicationView/
@@ -282,7 +409,7 @@ CommunicationView/
         └── PriorityToggle (urgent/normal)
 ```
 
-### 4.4 Shared / Reusable Components
+### 5.4 Shared / Reusable Components
 
 ```
 Shared/
@@ -305,9 +432,300 @@ Shared/
 
 ---
 
-## 5. State Management
+## 6. Restaurant-Specific Components
 
-### 5.1 Server State (React Query / TanStack Query)
+### 6.1 FloorPlanView
+
+Visual representation of the restaurant layout for FOH section management.
+
+```
+FloorPlanView/
+├── FloorCanvas (interactive layout)
+│   ├── SectionOverlay[] (colored regions for each section)
+│   │   ├── TableMarker[] (numbered tables with capacity)
+│   │   └── ServerAssignmentBadge (assigned server avatar + name)
+│   ├── DragDropContext (drag employees onto sections)
+│   └── ZoomControls (zoom in/out, fit to view)
+├── SectionSidebar
+│   ├── SectionList (all sections with status)
+│   ├── UnassignedServers (available staff not yet assigned)
+│   └── SectionCapacityBar (covers vs. capacity)
+└── FloorPlanEditor (admin: add/arrange tables and sections)
+```
+
+### 6.2 KitchenBoardView
+
+Station-based view similar to a kitchen display system (KDS).
+
+```
+KitchenBoardView/
+├── StationGrid
+│   ├── StationCard[] (one per kitchen station)
+│   │   ├── StationName (e.g., "Grill", "Sauté", "Prep")
+│   │   ├── AssignedEmployee (avatar + name + shift time)
+│   │   ├── CoverageStatus (green ✅ / yellow ⚠️ / red ❌)
+│   │   └── QuickAssignButton → opens employee picker
+│   └── EmptyStationCard (unassigned — pulsing highlight)
+├── ShiftTimeline (horizontal bar showing current shift coverage)
+└── AvailableStaffPanel (drag from here to fill stations)
+```
+
+### 6.3 FOH/BOH Split View
+
+The primary scheduling view for restaurants — split-screen layout.
+
+```
+FOHBOHSplitView/
+├── SplitContainer
+│   ├── FOHPanel (left side)
+│   │   ├── PanelHeader ("Front of House")
+│   │   ├── SectionList
+│   │   │   ├── SectionCard[] (section name, tables, assigned server)
+│   │   │   └── CoverageIndicator
+│   │   └── FOHStaffList (servers, hosts, bartenders)
+│   └── BOHPanel (right side)
+│       ├── PanelHeader ("Back of House")
+│       ├── StationList
+│       │   ├── StationCard[] (station, assigned cook, status)
+│       │   └── CoverageIndicator
+│       └── BOHStaffList (line cooks, prep cooks, dishwashers)
+├── PeakHourBanner (shows upcoming peaks + staff coverage)
+├── DragContext (drag employees between sections/stations)
+└── RoleColorLegend (Server=blue, Cook=red, Host=green, Bartender=purple, etc.)
+```
+
+### 6.4 PeakHourBanner
+
+Shows upcoming peak hours and staffing coverage status.
+
+```
+PeakHourBanner/
+├── PeakTimeList (e.g., "Lunch 11:30–1:30 PM", "Dinner 5:30–8:30 PM")
+├── CoverageStatus per peak (✅ Fully staffed | ⚠️ 1 short | ❌ 3 short)
+├── MinimumStaffIndicator (required vs. scheduled)
+└── QuickAction: "Post Open Shift" for understaffed periods
+```
+
+### 6.5 CertificationBadge
+
+Small badge showing food safety certification status — used in employee lists, schedule views, and profile pages.
+
+```
+CertificationBadge
+├── StatusIcon (✅ valid | ⚠️ expiring within 30 days | ❌ expired)
+├── CertName (e.g., "ServSafe", "Food Handler")
+├── ExpiryDate
+└── Tooltip (full cert details on hover)
+```
+
+### 6.6 SplitShiftCard
+
+Visual card showing both segments of a split shift.
+
+```
+SplitShiftCard/
+├── FirstSegment (time block, e.g., 10 AM – 2 PM)
+├── BreakIndicator (dashed line with break duration, e.g., "2h break")
+├── SecondSegment (time block, e.g., 4 PM – 9 PM)
+└── TotalHoursLabel (calculated total excluding break)
+```
+
+### 6.7 SideWorkChecklist
+
+Interactive checklist for side work task management.
+
+```
+SideWorkChecklist/
+├── TaskList
+│   ├── TaskItem[]
+│   │   ├── Checkbox (toggle completion)
+│   │   ├── TaskName (e.g., "Roll silverware", "Restock station")
+│   │   ├── AssignedTo (employee name)
+│   │   ├── CompletionTimestamp (auto-filled on check)
+│   │   └── ManagerVerifyButton (✓ verified)
+│   └── ProgressBar (X of Y tasks completed)
+├── TemplateSelector (open / mid / close shift templates)
+└── RoleFilter (filter tasks by role)
+```
+
+### 6.8 Food Safety Certification Dashboard
+
+```
+CertificationDashboard/
+├── CertificationTable
+│   ├── Columns: Employee | Certification | Issued | Expires | Status
+│   ├── FilterBar (certification type, status: valid/expiring/expired)
+│   └── BulkActions (bulk upload, bulk verify)
+├── AlertBadges (count of expiring + expired certs)
+├── CertDetailModal
+│   ├── CertificateViewer (uploaded document)
+│   ├── UploadNewCert (react-dropzone)
+│   └── VerificationHistory
+└── ExpiringCertsPanel (dedicated /compliance/certifications/expiring view)
+```
+
+### 6.9 Training Dashboard
+
+```
+TrainingDashboard/
+├── EmployeeProgressTable
+│   ├── Columns: Employee | Position/Station | Progress | Status
+│   └── ClickToExpand → individual training details
+├── TrainingCalendarOverlay (training shifts highlighted on schedule)
+├── IndividualTrainingView (/team/training/{employee})
+│   ├── ProgressTracker (per position/station)
+│   ├── CompletedTrainingList
+│   └── CertificateRecords
+└── TrainingShiftBadge (used in schedule grid to mark training shifts)
+```
+
+### 6.10 Tip Pool Configuration
+
+```
+TipPoolSettings/
+├── PoolGroupList
+│   ├── PoolGroupCard[]
+│   │   ├── PoolName (e.g., "Server Pool", "Bar Pool")
+│   │   ├── EligiblePositions (multi-select)
+│   │   ├── DistributionMethod (by hours / by role / custom split)
+│   │   └── EditButton → TipPoolForm
+│   └── AddPoolButton
+└── TipPoolForm
+    ├── PoolNameInput
+    ├── PositionMultiSelect
+    ├── DistributionMethodSelect
+    └── CustomSplitConfig (if custom)
+```
+
+### 6.11 CrossTrainingMatrixView [FR-EXCEL-004]
+
+Interactive matrix showing employee proficiency across stations/positions.
+
+```
+CrossTrainingMatrixView/
+├── FilterBar
+│   ├── LocationSelector
+│   ├── PositionFilter
+│   └── StationFilter
+├── CrossTrainingGrid
+│   ├── StationHeader[] (station name + coverage count)
+│   ├── EmployeeRow[] (per employee)
+│   │   ├── EmployeeName
+│   │   └── ProficiencyCell[] (per station)
+│   │       ├── ProficiencyLevel (color-coded 1-5 scale)
+│   │       ├── EditableProficiencyInput (manager only — click to edit)
+│   │       └── Tooltip (last updated, updated by)
+│   └── CoverageSummaryRow (count of trained employees per station)
+├── BulkUpdateMode
+│   ├── MultiCellSelector (click-drag to select range)
+│   ├── BulkProficiencyInput (set value for all selected cells)
+│   └── SaveAllButton
+└── ExportButton (CSV export of training matrix)
+```
+
+### 6.12 PrintableScheduleView [FR-EXCEL-017]
+
+Print-optimized schedule layout matching the workbook printout format.
+
+```
+PrintableScheduleView/
+├── PrintHeader
+│   ├── LocationName
+│   ├── WeekDates (e.g., "Week of March 23 - March 29, 2026")
+│   └── GeneratedTimestamp
+├── PrintableGrid
+│   ├── DayColumns (per day of week)
+│   ├── EmployeeRows (per employee)
+│   │   ├── EmployeeName
+│   │   ├── Position
+│   │   ├── InTime / OutTime (per day)
+│   │   └── DailyHours
+│   └── TotalsRow (per-day totals)
+├── PrintFooter
+│   ├── TotalHoursPerEmployee
+│   ├── WeeklyHoursSummary
+│   └── ManagerSignatureLine
+├── PrintButton (triggers browser print dialog with @media print styles)
+└── PDFExportButton (POST to server-side PDF generation endpoint)
+```
+
+### 6.13 CoverageChartView [FR-EXCEL-016]
+
+Visual timeline showing position-based coverage across operating hours.
+
+```
+CoverageChartView/
+├── DaySelector (day of week tabs)
+├── HourlyTimeline
+│   ├── PositionRow[] (one row per position)
+│   │   ├── PositionLabel
+│   │   └── TimeBlock[] (OPEN / LUNCH / DINNER / CLOSE, color-coded)
+│   │       ├── ScheduledCount (number of employees assigned)
+│   │       └── RequiredCount (minimum staffing requirement)
+│   └── TimeAxis (hourly labels across top)
+├── GapHighlighter (red zones where scheduled < required)
+├── PositionLegend (color key for positions)
+└── AdjustStaffingButton (links to schedule view for quick fixes)
+```
+
+### 6.14 ShiftTypeSelector [FR-EXCEL-003]
+
+Dropdown selector for named shift types; used in ShiftForm and ScheduleGrid ShiftCard.
+
+```
+ShiftTypeSelector/
+├── ShiftTypeDropdown
+│   ├── ShiftTypeOption[] (X1, X2, X3, X4, custom combos)
+│   │   ├── ShiftTypeColorBadge (color swatch matching shift type)
+│   │   ├── ShiftTypeName
+│   │   └── ShiftTypeHours (default time range, e.g., "6AM-2PM")
+│   └── CreateCustomOption (link to /settings/shift-types)
+└── SelectedShiftTypeBadge (compact badge shown after selection)
+```
+
+> **Usage:** Embedded in `ShiftForm` (shift creation/edit) and rendered inside `ShiftCard` on the `ScheduleGrid`.
+
+### 6.15 EmployeeProfileExtended [FR-EXCEL-005, FR-EXCEL-007, FR-EXCEL-008, FR-EXCEL-009, FR-EXCEL-010, FR-EXCEL-011]
+
+Extended employee profile components for the detailed employee view.
+
+```
+EmployeeProfileExtended/
+├── TenureBadge [FR-EXCEL-009]
+│   ├── MilestoneIcon (90-day, 6-month, 1-year badges)
+│   ├── HireDateDisplay
+│   └── TenureDuration (calculated from hire date)
+├── SafetyScoreGauge [FR-EXCEL-011]
+│   ├── GaugeVisualization (0-100 score, color-coded arc)
+│   ├── ScoreLabel
+│   └── Tooltip (scoring factors breakdown)
+├── AvailabilityPreferenceDisplay [FR-EXCEL-005]
+│   ├── PreferenceBadge[] (OA=Open Avail, AM=Morning, PM=Evening, SS=Split Shift)
+│   └── PreferenceNotes
+├── UniformStatusBadge [FR-EXCEL-007]
+│   ├── IssuedIndicator (issued / not issued)
+│   └── ShirtCountDisplay (number of shirts issued)
+├── EmploymentTypeBadge [FR-EXCEL-008]
+│   ├── TypeLabel (FT / PT / 1099)
+│   └── TypeColorIndicator
+├── HoursVarianceIndicator [FR-EXCEL-006]
+│   ├── WantedHours
+│   ├── GivenHours
+│   ├── VarianceBar (color-coded: green=matched, yellow=over, red=under)
+│   └── VariancePercentage
+└── RecognitionTimeline [FR-EXCEL-010]
+    ├── RecognitionEntry[]
+    │   ├── RecognitionDate
+    │   ├── RecognitionType (letter, award, note)
+    │   └── RecognitionDescription
+    └── AddRecognitionButton (manager only)
+```
+
+---
+
+## 7. State Management
+
+### 7.1 Server State (React Query / TanStack Query)
 
 ```typescript
 // Query key conventions:
@@ -336,6 +754,22 @@ const queryKeys = {
     all: ['notifications'] as const,
     unreadCount: ['notifications', 'unread'] as const,
   },
+  // Excel-derived feature query keys:
+  shiftTypes: {
+    all: ['shiftTypes'] as const,
+    list: (locationId: string) => ['shiftTypes', 'list', locationId] as const,
+  },
+  crossTraining: {
+    matrix: (filters: CrossTrainingFilters) => ['crossTraining', 'matrix', filters] as const,
+    employee: (id: string) => ['crossTraining', 'employee', id] as const,
+  },
+  recognition: {
+    list: (filters: RecognitionFilters) => ['recognition', 'list', filters] as const,
+    employee: (id: string) => ['recognition', 'employee', id] as const,
+  },
+  coverage: {
+    chart: (filters: CoverageFilters) => ['coverage', 'chart', filters] as const,
+  },
   // ... same pattern for all domains
 };
 
@@ -346,14 +780,14 @@ const queryKeys = {
 // 4. On failure: rollback from cache snapshot, show error toast
 ```
 
-### 5.2 Client State (Zustand)
+### 7.2 Client State (Zustand)
 
 ```typescript
 // Schedule UI state (not persisted to server)
 interface ScheduleUIStore {
   selectedLocationId: string | null;
   currentWeek: Date;
-  viewMode: 'week' | 'day' | 'list';
+  viewMode: 'week' | 'day' | 'list' | 'floor';
   filters: {
     positionIds: string[];
     tagIds: string[];
@@ -378,26 +812,91 @@ interface SchedulingGlobalStore {
   unreadMessageCount: number;
   activeTimeEntry: TimeEntry | null; // For clock in/out widget
 }
+
+// Restaurant-specific stores
+interface StationStore {
+  stations: Station[];
+  selectedStationId: string | null;
+  stationAssignments: Record<string, string>; // stationId → employeeId
+  coverageStatus: Record<string, 'green' | 'yellow' | 'red'>;
+}
+
+interface SectionStore {
+  sections: Section[];
+  selectedSectionId: string | null;
+  sectionAssignments: Record<string, string>; // sectionId → employeeId
+  tableLayout: TableLayout[];
+}
+
+interface CertificationStore {
+  certifications: Certification[];
+  expiringCount: number;
+  expiredCount: number;
+  filters: {
+    type: string | null;
+    status: 'valid' | 'expiring' | 'expired' | null;
+  };
+}
+
+interface TrainingStore {
+  trainingRecords: TrainingRecord[];
+  selectedEmployeeId: string | null;
+  progressByEmployee: Record<string, TrainingProgress>;
+}
+
+interface SideWorkStore {
+  templates: SideWorkTemplate[];
+  assignments: SideWorkAssignment[];
+  completionStatus: Record<string, boolean>; // taskId → completed
+}
+
+// NEW — Excel-derived feature stores
+
+interface CrossTrainingStore {
+  matrix: CrossTrainingEntry[];
+  filters: { locationId: string | null; positionId: string | null; stationId: string | null };
+  bulkEditMode: boolean;
+  selectedCells: string[]; // cellId[]
+}
+
+interface ShiftTypeStore {
+  shiftTypes: ShiftType[];
+  selectedShiftTypeId: string | null;
+}
+
 ```
+
+Zustand store exports:
+- `useScheduleUIStore` — schedule view state
+- `useCommunicationUIStore` — messaging state
+- `useGlobalStore` — app-wide counters and active time entry
+- `useStationStore` — kitchen station state management
+- `useSectionStore` — FOH section state management
+- `useCertificationStore` — food safety certification state
+- `useTrainingStore` — training records and progress
+- `useSideWorkStore` — side work templates and assignments
+- `useCrossTrainingStore` — cross-training matrix state and bulk edit mode
+- `useShiftTypeStore` — shift type selection and configuration
 
 ---
 
-## 6. API Integration Layer
+## 8. API Integration Layer
 
-### 6.1 HTTP Client Configuration
+### 8.1 HTTP Client Configuration
 
 ```typescript
-// Shared API client (built on existing dashboard's HTTP client)
-// Uses the existing auth interceptor that attaches JWT
-// Base URL configured per environment
+// API client using Bearer token authentication via pizzasys.
+// Token obtained from pizzasys /api/v1/auth/login.
+// All requests include Authorization: Bearer {token} header.
 
 const schedulingApi = createApiClient({
   baseURL: '/api/v1',
-  // Auth interceptor already configured by existing dashboard
+  // Bearer token is set via Authorization header in request interceptor
+  // XSRF-TOKEN cookie is automatically included by the browser
 });
 ```
 
-### 6.2 API Hook Pattern
+### 8.2 API Hook Pattern
 
 ```typescript
 // Example: useShifts hook
@@ -440,11 +939,11 @@ export function useUpdateShift() {
 }
 ```
 
-### 6.3 Error Handling
+### 8.3 Error Handling
 
 ```typescript
 // Global API error handler
-// 401 → redirect to Central Auth login (handled by existing dashboard)
+// 401 → redirect to /auth/login (Bearer token expired/revoked)
 // 403 → show "Permission denied" toast
 // 422 → show field-level validation errors
 // 429 → show "Rate limited, please wait" message
@@ -453,9 +952,9 @@ export function useUpdateShift() {
 
 ---
 
-## 7. Real-Time / WebSocket Integration
+## 9. Real-Time / WebSocket Integration
 
-### 7.1 Laravel Echo Setup
+### 9.1 Laravel Echo Setup
 
 ```typescript
 // Integrated into existing dashboard's Echo instance
@@ -477,7 +976,7 @@ useEffect(() => {
 }, [locationId]);
 ```
 
-### 7.2 Real-Time Features
+### 9.2 Real-Time Features
 
 | Feature | Channel | Event | UI Update |
 |---------|---------|-------|-----------|
@@ -491,9 +990,9 @@ useEffect(() => {
 
 ---
 
-## 8. Drag-and-Drop Scheduling UI
+## 10. Drag-and-Drop Scheduling UI
 
-### 8.1 Supported Interactions
+### 10.1 Supported Interactions
 
 | Action | Gesture | Behavior |
 |--------|---------|----------|
@@ -505,7 +1004,7 @@ useEffect(() => {
 | Copy shift | Alt + drag | Create duplicate shift at drop location |
 | Multi-select + move | Shift + click, then drag | Move multiple shifts simultaneously |
 
-### 8.2 Validation During Drag
+### 10.2 Validation During Drag
 
 Real-time validation while dragging (visual feedback):
 
@@ -520,7 +1019,7 @@ During drag:
   - Tooltip shows specific conflict reason
 ```
 
-### 8.3 Technical Implementation (dnd-kit)
+### 10.3 Technical Implementation (dnd-kit)
 
 ```
 DndContext
@@ -531,7 +1030,7 @@ DndContext
 └── onDragEnd → validate → optimistic update → API call
 ```
 
-### 8.4 Conflict Detection (Client-Side)
+### 10.4 Conflict Detection (Client-Side)
 
 Before placing a dropped shift, the client validates:
 
@@ -547,34 +1046,48 @@ If conflicts exist:
 
 ---
 
-## 9. View Modes & Layouts
+## 11. View Modes & Layouts
 
-### 9.1 Week View (Default — Manager)
+### 11.1 Week View (Default — Manager)
 
 ```
-┌──────────────────────────────────────────────────────────────────┐
-│ ◄ Mon Mar 23 - Sun Mar 29, 2026 ►   [Week|Day|List]   [Publish]│
-│ Location: [Downtown Branch ▾]    Filter: [All Positions ▾]       │
-├────────┬────────┬────────┬────────┬────────┬────────┬────────┬───┤
-│        │  Mon   │  Tue   │  Wed   │  Thu   │  Fri   │  Sat   │Sun│
-│Employee│ Mar 23 │ Mar 24 │ Mar 25 │ Mar 26 │ Mar 27 │ Mar 28│ 29│
-├────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
-│ Jane D.│▓▓▓▓▓▓▓│        │▓▓▓▓▓▓▓│▓▓▓▓▓▓▓│        │▓▓▓▓▓▓▓│   │ 32h
-│ Server │9a-5p   │        │9a-5p   │9a-5p   │        │9a-5p   │   │ $480
-├────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
-│ John S.│        │▓▓▓▓▓▓▓│▓▓▓▓▓▓▓│        │▓▓▓▓▓▓▓│▓▓▓▓▓▓▓│   │ 32h
-│ Cook   │        │10a-6p  │10a-6p  │        │10a-6p  │10a-6p  │   │ $576
-├────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
-│ Open   │▓▓▓▓▓▓▓│        │        │▓▓▓▓▓▓▓│        │        │   │
-│ Shifts │2 avail │        │        │1 avail │        │        │   │
-├────────┴────────┴────────┴────────┴────────┴────────┴────────┴───┤
+┌─────────────────────────────────────────────────────────────────────────┐
+│ ◄ Mon Mar 23 - Sun Mar 29, 2026 ►   [Week|Day|List|Floor] [Publish]│
+│ Location: [Downtown ▾]  Filter: [All Positions ▾]  [⚠️ 2 certs expiring] │
+├──────────┬────────┬────────┬────────┬────────┬────────┬────────┬───┤
+│          │  Mon   │  Tue   │  Wed   │  Thu   │  Fri   │  Sat   │Sun│
+│ Employee │ Mar 23 │ Mar 24 │ Mar 25 │ Mar 26 │ Mar 27 │ Mar 28│ 29│
+│ Station  │██PEAK██│        │        │██PEAK██│██PEAK██│██PEAK██│   │
+├──────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
+│ Jane D.  │▓▓▓▓▓▓▓│        │▓▓▓▓▓▓▓│▓▓▓▓▓▓▓│        │▓▓▓▓▓▓▓│   │ 32h
+│ Server   │9a-5p   │        │9a-5p   │9a-5p   │        │9a-5p   │   │ $480
+│ Sec: A   │        │        │        │        │        │        │   │
+├──────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
+│ John S.⚠️│        │▓▓▓▓▓▓▓│▓▓▓▓▓▓▓│        │▓▓▓▓▓▓▓│▓▓▓▓▓▓▓│   │ 32h
+│ Cook     │        │10a-6p  │10a-6p  │        │10a-6p  │10a-6p  │   │ $576
+│ Stn:Grill│        │        │        │        │        │        │   │
+├──────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
+│ Amy L.   │▓▓▓ │ ▓▓▓│        │        │▓▓▓ │ ▓▓▓│        │   │ 24h
+│ Server   │10a-2p│4-9p  │        │        │10a-2p│4-9p  │        │   │ $360
+│ Sec: B   │┄split┄┄┄┄┄┄│        │        │┄split┄┄┄┄┄┄│        │   │
+├──────────┼────────┼────────┼────────┼────────┼────────┼────────┼───┤
+│ Open     │▓▓▓▓▓▓▓│        │        │▓▓▓▓▓▓▓│        │        │   │
+│ Shifts   │2 avail │        │        │1 avail │        │        │   │
+├──────────┴────────┴────────┴────────┴────────┴────────┴────────┴───┤
 │ Total:  │ 24h    │ 16h    │ 24h    │ 16h    │ 16h    │ 24h   │0h│
 │ Cost:   │ $360   │ $288   │ $360   │ $240   │ $288   │ $360  │$0│
 │ Budget: ████████████████████░░░░░░░  $1,896 / $2,500 (75.8%)     │
-└──────────────────────────────────────────────────────────────────┘
+└─────────────────────────────────────────────────────────────────────────┘
+
+Legend:
+  ██PEAK██  = Peak hour columns (shaded background)
+  ⚠️        = Certification expiring warning icon
+  ┄split┄  = Split shift visual (two connected blocks with break gap)
+  Sec: X   = Assigned FOH section
+  Stn: X   = Assigned BOH station
 ```
 
-### 9.2 Day View
+### 11.2 Day View
 
 Detailed view of single day with hour-by-hour timeline:
 
@@ -586,7 +1099,7 @@ John │              |▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
 Open │    |░░░░░░░░░░░░░|                |░░░░░░░|
 ```
 
-### 9.3 List View
+### 11.3 List View
 
 Table format for easy scanning and bulk actions:
 
@@ -594,7 +1107,7 @@ Table format for easy scanning and bulk actions:
 |----------|------|-------|-----|----------|----------|-------|--------|
 | Jane D. | Mon 3/23 | 9:00 AM | 5:00 PM | Server | Downtown | 8.0 | Published |
 
-### 9.4 Employee View (My Schedule)
+### 11.4 Employee View (My Schedule)
 
 Simplified view showing only the authenticated employee's shifts:
 
@@ -619,9 +1132,9 @@ Simplified view showing only the authenticated employee's shifts:
 
 ---
 
-## 10. Forms & Validation
+## 12. Forms & Validation
 
-### 10.1 Shift Form
+### 12.1 Shift Form
 
 ```
 Fields:
@@ -645,7 +1158,7 @@ Validation:
   - Required break if shift > threshold (from org break rules)
 ```
 
-### 10.2 Leave Request Form
+### 12.2 Leave Request Form
 
 ```
 Fields:
@@ -660,7 +1173,7 @@ Validation:
   - No blackout dates
 ```
 
-### 10.3 Timesheet Edit Form
+### 12.3 Timesheet Edit Form
 
 ```
 Fields:
@@ -678,9 +1191,9 @@ Validation:
 
 ---
 
-## 11. Notification UI
+## 13. Notification UI
 
-### 11.1 Notification Bell (Header)
+### 13.1 Notification Bell (Header)
 
 ```
 ┌─────────────────────────────┐
@@ -701,7 +1214,7 @@ Validation:
 └─────────────────────────────┘
 ```
 
-### 11.2 Toast Notifications
+### 13.2 Toast Notifications
 
 Real-time events trigger toast notifications (bottom-right):
 
@@ -714,22 +1227,22 @@ Real-time events trigger toast notifications (bottom-right):
 └────────────────────────────┘
 ```
 
-### 11.3 Announcement Banners
+### 13.3 Announcement Banners
 
 Urgent announcements display as a dismissible banner at the top of the page:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│ ⚠️ URGENT: Store closing early today due to weather.    │  [×]
+│ ⚠️ URGENT: Store closing early today due to maintenance.    │  [×]
 │ All shifts after 3pm are cancelled. —Manager            │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 12. Messaging & Communication UI
+## 14. Messaging & Communication UI
 
-### 12.1 Message Layout
+### 14.1 Message Layout
 
 Split-pane layout (responsive):
 
@@ -752,7 +1265,7 @@ Split-pane layout (responsive):
 └──────────────────┴──────────────────────────────────────┘
 ```
 
-### 12.2 Newsfeed Layout
+### 14.2 Newsfeed Layout
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -771,9 +1284,9 @@ Split-pane layout (responsive):
 
 ---
 
-## 13. Time Tracking & Timesheets UI
+## 15. Time Tracking & Timesheets UI
 
-### 13.1 Clock Widget (Employee)
+### 15.1 Clock Widget (Employee)
 
 ```
 ┌────────────────────────────────────┐
@@ -798,7 +1311,7 @@ Split-pane layout (responsive):
 └────────────────────────────────────┘
 ```
 
-### 13.2 Timesheet View (Manager)
+### 15.2 Timesheet View (Manager)
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -815,20 +1328,20 @@ Split-pane layout (responsive):
 
 ---
 
-## 14. Reports & Exports UI
+## 16. Reports & Exports UI
 
-### 14.1 Report Dashboard
+### 16.1 Report Dashboard
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │ Reports                                                   │
 ├──────────────────────────────────────────────────────────┤
 │ ┌────────────────┐ ┌────────────────┐ ┌────────────────┐ │
-│ │ 💰 Labor Cost  │ │ 📊 Payroll     │ │ 👤 Attendance  │ │
+│ │ 💰 Labor Cost  │ │ 📊 Coverage   │ │ 👤 Attendance  │ │
 │ │                │ │                │ │                │ │
-│ │ ██████████     │ │ $24,500        │ │ 96.2%          │ │
-│ │ $12,400/wk    │ │ This period    │ │ On-time rate   │ │
-│ │ ▲ 3.2%        │ │ ▲ $800 vs last │ │ ▼ 1.1%        │ │
+│ │ ██████████     │ │ 92% covered  │ │ 96.2%          │ │
+│ │ $12,400/wk    │ │ ▁▃▅▇██▇▅ peaks│ │ On-time rate   │ │
+│ │ ▲ 3.2%        │ │ 3 gaps/week  │ │ ▼ 1.1%        │ │
 │ │ [View Report]  │ │ [View Report]  │ │ [View Report]  │ │
 │ └────────────────┘ └────────────────┘ └────────────────┘ │
 │                                                           │
@@ -849,7 +1362,7 @@ Split-pane layout (responsive):
 └──────────────────────────────────────────────────────────┘
 ```
 
-### 14.2 Export Flow
+### 16.2 Export Flow
 
 1. User selects report type + date range + filters
 2. Click "Export CSV" or "Export PDF"
@@ -858,9 +1371,9 @@ Split-pane layout (responsive):
 
 ---
 
-## 15. Accessibility
+## 17. Accessibility
 
-### 15.1 WCAG 2.1 AA Compliance
+### 17.1 WCAG 2.1 AA Compliance
 
 | Requirement | Implementation |
 |-------------|---------------|
@@ -873,7 +1386,7 @@ Split-pane layout (responsive):
 | Reduced motion | `prefers-reduced-motion` respected for animations |
 | Error identification | Form errors announced via `aria-describedby` |
 
-### 15.2 Keyboard Shortcuts
+### 17.2 Keyboard Shortcuts
 
 | Shortcut | Action |
 |----------|--------|
@@ -883,12 +1396,17 @@ Split-pane layout (responsive):
 | `Esc` | Close panel/modal |
 | `F` | Focus filter bar |
 | `/` | Focus search |
+| `G` then `F` | Go to Floor View (FOH/BOH) |
+| `G` then `S` | Go to Stations |
+| `G` then `E` | Go to Sections |
+| `G` then `C` | Go to Certifications |
+| `G` then `T` | Go to Training |
 
 ---
 
-## 16. Performance Optimization
+## 18. Performance Optimization
 
-### 16.1 Strategies
+### 18.1 Strategies
 
 | Strategy | Implementation |
 |----------|---------------|
@@ -901,7 +1419,7 @@ Split-pane layout (responsive):
 | Virtualization | `@tanstack/react-virtual` for employee list, message history |
 | Debouncing | Search inputs debounced 300ms; drag validation throttled 100ms |
 
-### 16.2 Performance Targets
+### 18.2 Performance Targets
 
 | Metric | Target |
 |--------|--------|
@@ -914,10 +1432,16 @@ Split-pane layout (responsive):
 
 ---
 
-## 17. Traceability Matrix
+## 19. Traceability Matrix
 
 | Page / Feature | SRS Requirements | Backend API Endpoints |
 |---------------|-----------------|----------------------|
+| **Authentication** | | |
+| Login Page | FR-AUTH-001 | POST pizzasys /api/v1/auth/login |
+| Registration (invite) | FR-AUTH-002 | POST /api/register |
+| Forgot / Reset Password | FR-AUTH-003 | POST /api/forgot-password, POST /api/reset-password |
+| Email Verification | FR-AUTH-004 | POST /api/verify-email |
+| **Core Scheduling** | | |
 | Schedule (Week/Day view) | FR-SCHED-001 | GET /schedules, GET /shifts, POST /shifts |
 | Shift Templates | FR-SCHED-002 | GET/POST /shift-templates, POST .../apply |
 | Schedule Templates | FR-SCHED-003 | GET/POST /schedule-templates, POST .../apply |
@@ -931,24 +1455,66 @@ Split-pane layout (responsive):
 | Auto-Assign | FR-SCHED-013 | POST /schedules/{id}/auto-assign |
 | Tags | FR-SCHED-014 | GET /tags |
 | Conflict Detection | FR-SCHED-016 | POST /shifts/{id}/validate |
+| **Restaurant Views** | | |
+| FOH/BOH Split View | FR-REST-001 | GET /floor-view, GET /stations, GET /sections |
+| Station Management | FR-REST-002 | GET/POST /stations, PATCH /stations/{id} |
+| Section Management | FR-REST-003 | GET/POST /sections, PATCH /sections/{id} |
+| Floor Plan View | FR-REST-004 | GET /floor-plan/{locationId} |
+| Peak Hour Banner | FR-REST-005 | GET /peak-hours/{locationId} |
+| Split Shift Display | FR-REST-006 | GET /shifts (includes split shift data) |
+| **Time Tracking** | | |
 | Clock In/Out | FR-TIME-001 | POST /time-entries/clock-in, clock-out |
 | Timesheets | FR-TIME-003, 005 | GET /timesheets, POST .../approve |
 | Attendance | FR-TIME-009-013 | GET /dashboard/manager |
+| **Leave & PTO** | | |
 | Leave Requests | FR-SCHED-007, FR-PTO-001 | GET/POST /leave-requests |
 | PTO Balances | FR-PTO-002 | GET /my/pto-balances |
+| **Communication** | | |
 | Messaging | FR-COMM-001, 002, 005 | GET/POST /conversations, /messages |
 | Newsfeed | FR-COMM-003, 006 | GET/POST /newsfeed-pages, /posts |
 | Announcements | FR-COMM-004 | GET/POST /announcements |
-| Tasks | FR-TASK-001, 002 | GET/POST /tasks, /task-templates |
+| **Tasks** | | |
+| Task Board | FR-TASK-001, 002 | GET/POST /tasks, /task-templates |
+| Side Work Management | FR-REST-007 | GET/POST /side-work-templates, /side-work-assignments |
+| Side Work Checklist | FR-REST-008 | PATCH /side-work-assignments/{id}/complete |
+| **Compliance & Training** | | |
+| Certification Dashboard | FR-REST-009 | GET /certifications, POST /certifications |
+| Expiring Certifications | FR-REST-010 | GET /certifications/expiring |
+| Training Dashboard | FR-REST-011 | GET /training-records, GET /training-records/{employee} |
+| Training Progress | FR-REST-012 | PATCH /training-records/{id} |
+| **Team** | | |
+| Employees | FR-EMP-001 | GET /employees |
 | Documents | FR-DOC-001, 002 | GET/POST /employees/{id}/documents |
-| Labor Reports | FR-LABOR-001-008 | GET /labor-costs, /budgets |
-| Payroll Reports | FR-REPORT-001 | GET /reports/payroll |
+| **Reports** | | |
+| Labor Cost Reports | FR-LABOR-001-008 | GET /labor-costs, /budgets |
 | Attendance Reports | FR-REPORT-004 | GET /reports/attendance |
+| Overtime Reports | FR-REPORT-005 | GET /reports/overtime |
+| Coverage Analysis Reports | FR-REST-013 | GET /reports/coverage |
+| **Settings** | | |
 | Settings (Locations) | FR-SCHED-017 | GET/POST /locations |
+| Settings (Positions & Roles) | FR-SCHED-018 | GET/POST /positions |
+| Settings (Peak Hour Rules) | FR-REST-014 | GET/POST /peak-hour-rules |
+| Settings (Tip Pools) | FR-REST-015 | GET/POST /tip-pools |
+| Settings (Integrations) | FR-INT-001-003 | GET/POST /integrations |
 | Settings (Notifications) | — | GET/PATCH /notification-preferences |
-| Settings (Integrations) | FR-INT-001-007 | GET/POST /integrations |
+| **Excel-Derived Features (sched-2026-004)** | | |
+| Shift Type Selector | FR-EXCEL-003 | GET /shift-types |
+| Shift Type Config (Settings) | FR-EXCEL-003 | GET/POST/PATCH/DELETE /shift-types |
+| Cross-Training Matrix | FR-EXCEL-004 | GET /cross-training, GET /cross-training/{employee} |
+| Cross-Training Profile | FR-EXCEL-004 | GET /cross-training/{employee}, PATCH /cross-training |
+| Availability Preferences | FR-EXCEL-005 | GET/PATCH /employees/{id}/availability-preferences |
+| Hours Variance Report | FR-EXCEL-006 | GET /reports/hours-variance |
+| Uniform Tracking | FR-EXCEL-007 | GET/PATCH /employees/{id}/uniform-status |
+| Employment Type (FT/PT/1099) | FR-EXCEL-008 | GET /employees (includes employment_type) |
+| Tenure Badges | FR-EXCEL-009 | GET /employees (includes hire_date, tenure) |
+| Recognition Log | FR-EXCEL-010 | GET/POST /recognition, GET /recognition/{employee} |
+| Safety Score Gauge | FR-EXCEL-011 | GET /employees/{id}/safety-score |
+| Operating Hours Config | FR-EXCEL-015 | GET/PATCH /locations/{id}/operating-hours |
+| Coverage Chart | FR-EXCEL-016 | GET /coverage-chart |
+| Printable Schedule | FR-EXCEL-017 | GET /schedules/{id}/print, POST /schedules/{id}/pdf |
+
 
 ---
 
 *End of Frontend Scope Document*  
-*Version 1.0 — March 23, 2026*
+*Version 2.1 — March 23, 2026*
